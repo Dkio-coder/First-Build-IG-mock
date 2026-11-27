@@ -1,0 +1,211 @@
+<!doctype html><html><head><script>const importMapSrc = {
+        dev: 'https://wtp.tradetest.ig.com/{prefix}/{branch}/import-map.json',
+        'net.ig.com': 'https://wtp.tradetest.ig.com/{prefix}/{branch}/import-map.json',
+        'web.ig.com': 'https://wtp.iglzwtpuat.ig.com/{prefix}/{branch}/import-map.json',
+        'demo.ig.com': 'https://demo-wtp.iglzwtpprd.ig.com/{prefix}/{branch}/import-map.json',
+        'www.ig.com': '/_ext/prod-wtp.iglzwtpprd.ig.com/{prefix}/{branch}/import-map.json',
+      };
+      const searchParams = new URLSearchParams(window.location.search);
+      const importMapVersion = searchParams.get('importMapVersion');
+      const branchName = importMapVersion ? importMapVersion.replace(/\/$/, '') : 'app';
+      const prefix = branchName === 'app' ? 'import-maps' : 'import-maps-dev';
+      let src = importMapSrc[window.location.hostname] || importMapSrc['www.ig.com'];
+      src = src.replace('{branch}', branchName).replace('{prefix}', prefix);
+      const importMap = document.createElement('script');
+      importMap.type = 'systemjs-importmap';
+      importMap.id = 'myigImportMap';
+      importMap.crossOrigin = 'anonymous';
+      document.head.appendChild(importMap);
+      importMap.src = src;</script><script type="systemjs-importmap">{
+        "imports": {
+          "react": "app:react",
+          "react-dom": "app:react-dom",
+          "styled-components": "app:styled-components",
+          "@ig-phoenix/style-provider": "app:@ig-phoenix/style-provider"
+        }
+      }</script><script>window.dataLayer = [];
+      var envSpecificParams = '';
+
+      var isDevelopment = 'false' === 'true';
+      var testEnvironmentType = 'TEST';
+
+      if (window.location.hostname.indexOf('net') !== -1 || (isDevelopment && testEnvironmentType === 'TEST')) {
+        envSpecificParams = '&gtm_auth=p3ZMh6aNyvERTSI5DJrlFg&gtm_preview=env-881&gtm_cookies_win=x';
+      } else if (window.location.hostname.indexOf('web') !== -1 || (isDevelopment && testEnvironmentType === 'UAT')) {
+        envSpecificParams = '&gtm_auth=mwHUn-1ykIQbkYDANPMfXA&gtm_preview=env-882&gtm_cookies_win=x';
+      }
+
+      (function(w,d,s,l,i){
+        w[l]=w[l]||[];
+        w[l].push({'gtm.start': new Date().getTime(),event:'gtm.js'});
+        var f=d.getElementsByTagName(s)[0],
+                j=d.createElement(s),
+                dl=l!='dataLayer'?'&l='+l:'';
+        j.async=true;
+        j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl+envSpecificParams;
+        f.parentNode.insertBefore(j,f);
+      })(window,document,'script','dataLayer','GTM-M29XPPM');</script><meta charset="UTF-8"><meta content="IE=edge,chrome=1; requiresActiveX=true" http-equiv="X-UA-Compatible"><meta content="en-GB" http-equiv="Content-Language"><meta content="" name="keywords"><meta content="en_GB" id="locale" name="locale"><meta content="width=device-width,initial-scale=1" name="viewport"><meta name="robots" content="noindex"><title>My IG</title><base href="/"/><script>window.__manifest_MYIG={"179":"js/devpage.vendors.js","216":"js/vendors.js","260":"js/260.js","307":"js/client-performance-analytics-fe.js","341":"js/341.js","350":"js/350.js","361":"js/361.js","442":"js/442.js","513":"js/launcher.vendors.js","554":"js/554.js","620":"js/620.js","649":"js/649.js","669":"js/669.js","720":"js/720.js","822":"js/myig.vendors.js"}</script><script>var path = window.location.pathname;
+      var matchResult = path?.match(new RegExp(/[\w]{2,5}(-[\w]{2})?/i));
+      if (matchResult?.[0] === 'us'){
+        document.title = "Accounts Dashboard | tastyfx";
+        var link = document.querySelector("link[rel~='icon']");
+        if (!link) {
+          link = document.createElement('link');
+          link.rel = 'icon';
+          document.head.appendChild(link);
+        }
+        link.href = '/myigfe/3.0.1328/css/assets/images/ig-us-favicon.svg';
+      }
+      if (matchResult?.[0] === 'uk'){
+        var link = document.querySelector("link[rel~='icon']");
+        if (!link) {
+          link = document.createElement('link');
+          link.rel = 'icon';
+          document.head.appendChild(link);
+        }
+        link.href = '/myigfe/3.0.1328/css/assets/images/ig-uk-favicon.png';
+      }</script><script async src="https://players.brightcove.net/2830693144001/8d914a8e-0772-4b65-b040-afb00fc98328_default/index.min.js"></script><script defer="defer" src="/myigfe/ls-shim.js"></script><script defer="defer" src="/myigfe/3.0.1328/js/vendors.js"></script><script defer="defer" src="https://cdn.co-buying.com/embedding.min.js"></script><script>var DESKTOP_APP_SRC = '/myigfe/3.0.1328/js/ig-myig-fe-main-desktop.js';
+      var MOBILE_APP_SRC = '/myigfe/3.0.1328/js/ig-myig-fe-main-mobile.js';
+
+      var DESKTOP_STYLES = '/myigfe/3.0.1328/css/lembas.min.css';
+      var MOBILE_STYLES = '/myigfe/3.0.1328/css/mobile-lembas.min.css';
+
+      var OPTIMIZELY_PROD_SNIPPET = 'https://cdn.optimizely.com/js/8476056332.js';
+      var OPTIMIZELY_TEST_SNIPPET = 'https://cdn.optimizely.com/js/12125928974.js';
+
+      var FALLBACK = {
+        BASE_HREF: '/uk/myig/',
+        DEVICE_INFO: { DEVICE: getCookie('deviceType') || 'Desktop', OS: getCookie('deviceOs') || 'Other' },
+        ENV: 'PROD',
+        IG_INVESTMENTS_URLS: { PROD: 'https://investments-api.ig.com' },
+        PD_URLS: { PROD: '/dealing/pd/index.htm' },
+        WTA_URLS: { PROD: '/validate/api/goto/wta' },
+        WTP_URLS: { PROD: '/validate/api/goto/wtp' },
+        URLS: { PROD: '/_ext/api.ig.com' },
+      };
+
+      function getCookie(name) {
+        var cooky = document.cookie.match('\\b' + name + '=([^;]*)\\b');
+        return cooky ? cooky[1] : null;
+      }
+
+      function getLocaleFromUrl() {
+        var path = window.location.pathname;
+        var pathWithoutPrefix = path;
+        var matchResult = pathWithoutPrefix.match(new RegExp(/[\w]{2,5}(-[\w]{2})?/i));
+
+        return matchResult ? matchResult[0] : 'uk';
+      }
+
+      function getEnvironmentFromUrl() {
+        return (window.location.hostname === ('www.ig.com' || 'ig.com')) ? 'PROD' : 'TEST';
+      }
+
+      function getQueryParameter(name) {
+        var params = window.location.search.substr(1).split('&').reduce(function (paramMap, queryParam) {
+          var paramParts = queryParam.split('=');
+          paramMap[paramParts[0]] = paramParts[1];
+          return paramMap;
+        }, {});
+        return params[name] || null;
+      }
+
+      function loadMyIgEndpointInformation(callback) {
+        var xhr = new XMLHttpRequest();
+        xhr.onreadystatechange = function () {
+          if (xhr.readyState === 4) {
+            if ((xhr.status >= 400 && xhr.status < 600) || xhr.status === 0) {
+              callback();
+            } else if (xhr.status >= 200 && xhr.status < 300) {
+              callback(xhr);
+            }
+          }
+        };
+        var url = '/' + getLocaleFromUrl() + '/myig/api/endpoints';
+        var myigCluster = getQueryParameter('myig_cluster');
+        var myIgClusterCookie = getCookie('myig-cluster');
+        if (myigCluster || myIgClusterCookie) {
+          url = url + '?myig_cluster=' + (myigCluster || myIgClusterCookie);
+        }
+        xhr.open('GET', url, true);
+        xhr.setRequestHeader('Accept', 'application/json, text/plain, */*');
+        xhr.send();
+      }
+
+      function loadScript(url, onLoad) {
+        var script = document.createElement('script');
+        script.src = url;
+        if (onLoad) {
+          script.onload = onLoad;
+        }
+        document.head.appendChild(script);
+      }
+
+      function loadStyles(src) {
+        var link = document.createElement('link');
+        link.href = src;
+        link.rel = 'stylesheet';
+        document.head.appendChild(link);
+      }
+
+      function runAngular() {
+        fixBaseHref();
+        var el = angular.element(document.body);
+        var isInitialized = el.injector();
+        if (!isInitialized) {
+          angular.bootstrap(document.body, ['app']);
+        }
+      }
+
+      function fixBaseHref() {
+        document.querySelector('base').href = window.MyIG.constants.BASE_HREF;
+      }
+
+      document.addEventListener('DOMContentLoaded', function () {
+        loadMyIgEndpointInformation(function (xhr) {
+          var data;
+          try {
+            data = JSON.parse(xhr.responseText);
+          } catch (e) {
+            data = FALLBACK;
+          }
+
+          window.MyIG = { constants: data };
+
+          
+
+          if (window.MyIG.constants.DEVICE_INFO.DEVICE === 'Phone') {
+            loadStyles(MOBILE_STYLES);
+            loadScript(MOBILE_APP_SRC, runAngular);
+          } else {
+            loadStyles(DESKTOP_STYLES);
+            loadScript(DESKTOP_APP_SRC, runAngular);
+          }
+        });
+      });
+
+      (function(h,o,t,j,a,r){
+      h.hj=h.hj||function()
+
+      {(h.hj.q=h.hj.q||[]).push(arguments)}
+      ;
+      h._hjSettings={hjid:762041,hjsv:6};
+      a=o.getElementsByTagName('head')[0];
+      r=o.createElement('script');r.async=1;
+      r.src=t+h._hjSettings.hjid+j+h._hjSettings.hjsv;
+      a.appendChild(r);
+      })(window,document,'https://static.hotjar.com/c/hotjar-','.js?sv=');
+
+      var optimizelyScript = document.createElement('script');
+      var environment = getEnvironmentFromUrl();
+      optimizelyScript.async = true;
+      (environment === 'PROD') ? optimizelyScript.src = OPTIMIZELY_PROD_SNIPPET
+                               : optimizelyScript.src = OPTIMIZELY_TEST_SNIPPET;
+      var s0 = document.getElementsByTagName('script')[0];
+      s0.parentNode.insertBefore(optimizelyScript, s0);</script></head><body id="my-ig" translate="no" tabindex="0" ng-class="[getLocaleSiteCode(), {
+            'view-dashboard-active': isDashboardRouteActive(),
+            'mobile': isPhone,
+            'no-scroll': isMobileScrollingDisabled(),
+            'is-japanese': isJapanese()
+          }]
+        "><noscript ng-if="isProd"><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-M29XPPM" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript><div id="browser-version-error"></div><ig-skip-link ng-if="isDesktop || isTablet"></ig-skip-link><div class="navigation-wrapper"><ig-dev-console></ig-dev-console><network-strip></network-strip><div ng-if="isPhone" ui-view="mainNav"></div><main-nav ng-if="isDesktop || isTablet"></main-nav></div><div id="main-content"><mfa-popup></mfa-popup><kyc-popup ng-if="isDesktop || isTablet"></kyc-popup><better-customer-agreements-popup ng-if="isDesktop || isTablet"></better-customer-agreements-popup><div class="spinner-fix"><div class="icon icon-spinner-black spinner spinner-global" ng-if="spinnerActive"></div><ig-state-change-spinner><div ui-view></div><div ig-unsupported-device-popup ng-if="isTablet"></div></ig-state-change-spinner></div><feedback-popup></feedback-popup><chatbot-launcher></chatbot-launcher><div id="prime-benefits-popup"></div><ig-add-account-popup></ig-add-account-popup><cooling-off-period-popup></cooling-off-period-popup><interest-popup ng-if="isDesktop || isTablet"></interest-popup><myig-upgrade-to-live-popup ng-if="isDesktop || isTablet"></myig-upgrade-to-live-popup><myig-news-popup ng-if="isDesktop || isTablet"></myig-news-popup><myig-repapering-popup ng-if="isDesktop || isTablet"></myig-repapering-popup><myig-options-popup ng-if="isDesktop || isTablet"></myig-options-popup><myig-mtf-popup ng-ig="isDesktop || isTablet"></myig-mtf-popup><myig-migration-popup ng-if="isDesktop || isTablet"></myig-migration-popup><div id="ASIC-popup"></div><roadblocks-popup is-mobile="isPhone"></roadblocks-popup><div id="retail-to-pro-popup"></div><div id="popup-resolver"></div><div id="pace-popup"></div><div id="pns-popup"></div><div id="account-closure-popup"></div></div><script type="text/javascript"  src="/nhsy8NV0S-SoghiD5EIPEMy_/1rD7SzEhD53EfpiGw3/dSdYAlNnRw/SyNLZD/dGKTo"></script><script defer src="/myigfe/mirror-dashboard.js"></script></body></html>

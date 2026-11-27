@@ -1,0 +1,28 @@
+# First-Build-IG-mock
+
+**An internal training demo. Unofficial. Not IG, not affiliated with or endorsed by IG.**
+It is a local, static copy of the *look* of IG's website, MyIG dashboard and web trading platform, wired to a small Python mock server.
+Nothing here connects to IG. Every page carries an "Internal training demo - unofficial copy, not IG" label. No real accounts, deals or money.
+
+## Run it
+```
+cp .env.example .env      # optional: add Twelve Data / Finnhub keys for live prices
+./serve.sh                # http://localhost:8080/en/
+```
+Sign in with any credentials, pick the Live or Demo account on the MyIG dashboard and open the platform.
+
+## What is in here
+| | |
+|---|---|
+| `serve.py`, `mockapi.py` | the server and the mock of IG's data APIs (recorded response shapes with the values blanked: `mock/routes.json`) |
+| `pricesvc.py` | live prices from third-party sources (CoinGecko, Frankfurter / ECB, Twelve Data, Finnhub), not IG's prices |
+| `tradesvc.py` | the Demo account: virtual deals and orders at those prices, one $20,000 book per visitor, kept in memory |
+| `newssvc.py`, `sentimentsvc.py` | market news and client sentiment from public sources |
+| `tools/` | extraction and patch scripts (`patch_local_env.py`), the streaming stand-in (`tools/mirror/ls-shim.js`), test probes |
+| `site/` | the static copy of the site, the platform and their assets |
+
+Live data comes from third parties under their own terms (CoinGecko, Frankfurter, Twelve Data, Finnhub, TradingView widgets, public RSS feeds); check them before wider use.
+The Demo account is a simulation: no slippage, funding, commissions, guaranteed or trailing stops.
+
+## Not in the repository
+`.env` (API keys) and the HAR recordings the copy was extracted from (they contain session data). Rebuild with `tools/extract*.py` from your own recordings.

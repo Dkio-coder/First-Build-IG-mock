@@ -1,0 +1,17 @@
+# secrets and local configuration: never committed
+.env
+.env.*
+!.env.example
+
+# recordings of the real site (session tokens and account details inside) and their salvaged copies
+*.har
+
+# generated / local
+__pycache__/
+*.pyc
+*.log
+mock/unmatched.log
+.DS_Store
+
+# the account number of the author's own IG demo account (a folder name in the mirrored pages)
+site/en/myig/demo/Z6G11D/

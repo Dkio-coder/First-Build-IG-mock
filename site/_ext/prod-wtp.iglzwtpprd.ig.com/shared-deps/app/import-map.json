@@ -1,0 +1,19 @@
+{
+    "imports": {
+        "@ig-wpx/lightstreamer": "/_ext/prod-wtp.iglzwtpprd.ig.com/shared-deps/0.31.0/@ig-wpx/lightstreamer.js",
+        "@sentry/browser": "/_ext/prod-wtp.iglzwtpprd.ig.com/shared-deps/0.31.0/@sentry/browser.js",
+        "@sentry/core": "/_ext/prod-wtp.iglzwtpprd.ig.com/shared-deps/0.31.0/@sentry/core.js",
+        "@sentry/react": "/_ext/prod-wtp.iglzwtpprd.ig.com/shared-deps/0.31.0/@sentry/react.js",
+        "@sentry/tracing": "/_ext/prod-wtp.iglzwtpprd.ig.com/shared-deps/0.31.0/@sentry/tracing.js",
+        "@tanstack/react-query": "/_ext/prod-wtp.iglzwtpprd.ig.com/shared-deps/0.31.0/@tanstack/react-query.js",
+        "i18next": "/_ext/prod-wtp.iglzwtpprd.ig.com/shared-deps/0.31.0/i18next.js",
+        "ig-phoenix": "/_ext/prod-wtp.iglzwtpprd.ig.com/shared-deps/0.31.0/ig-phoenix.js",
+        "react-i18next": "/_ext/prod-wtp.iglzwtpprd.ig.com/shared-deps/0.31.0/react-i18next.js",
+        "single-spa": "/_ext/prod-wtp.iglzwtpprd.ig.com/shared-deps/0.31.0/single-spa.js",
+        "single-spa-react": "/_ext/prod-wtp.iglzwtpprd.ig.com/shared-deps/0.31.0/single-spa-react.js",
+        "styled-components": "/_ext/prod-wtp.iglzwtpprd.ig.com/shared-deps/0.31.0/styled-components.js",
+        "react/jsx-runtime": "/_ext/prod-wtp.iglzwtpprd.ig.com/shared-deps/0.31.0/react/jsx-runtime.js",
+        "react-dom": "/_ext/prod-wtp.iglzwtpprd.ig.com/shared-deps/0.31.0/react-dom.js",
+        "react": "/_ext/prod-wtp.iglzwtpprd.ig.com/shared-deps/0.31.0/react.js"
+    }
+}

@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="description" content="">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="theme-color" content="#282830">
+
+    
+        <script crossorigin="anonymous" src="assets/faro-web-sdk-iife-bb03a5f53f2f4bcb3537ad3a7b2881ef.js" ></script>
+        <script>
+          !function(){const a={"net-deal.ig.com":{subdomain:"net-api",name:"test"},"web-deal.ig.com":{subdomain:"web-api",name:"uat"},"demo-deal.ig.com":{subdomain:"api",name:"demo"},"deal.ig.com":{subdomain:"api",name:"prod"}},e=a[window.location.hostname]||a["net-deal.ig.com"],n={url:location.origin+"/_mirror/telemetry",app:Object.assign({environment:e.name},{name:"WTP",version:"0.6955.0"}),ignoreUrls:[/.*/]};window.GrafanaFaroWebSdk.initializeFaro(n)}();
+        </script>
+      
+    
+        <script>
+          window.dataLayer = [];
+          let envSpecificParams = '';
+
+          const hostname = window.location.hostname;
+          if (hostname.match('net-deal')) {
+            envSpecificParams = '&gtm_auth=2R-hOU3v4oy9jrzi0gF45A&gtm_preview=env-3&gtm_cookies_win=x';
+          }
+
+          if (hostname.match('web-deal')) {
+            envSpecificParams = '&gtm_auth=EJRgf3maB_gOZgOsR4K5bQ&gtm_preview=env-4&gtm_cookies_win=x';
+          }
+
+          (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+            new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+          j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+          'https://www.googletagmanager.com/gtm.js?id='+i+dl+envSpecificParams;/* tag manager (analytics) disabled in the demo */
+          })(window,document,'script','dataLayer','GTM-5RRLNM2');
+        </script>
+      
+
+    <script>
+      (function(){
+        var themeUrls = {
+  "DEFAULT": "assets/themes/default-e1c086c76bc05446110015a7d2fc2dce.css",
+  "DARK": "assets/themes/dark-a548a7f420efa19f414eb40e8f93c2a7.css",
+  "NAVY": "assets/themes/navy-dd52001775831c136115e7a5983b074e.css"
+};
+        function loadTheme(e){var n,t=(n="theme",(document.cookie.match("(^|; )"+n+"=([^;]*)")||0)[2]),o=t in{DEFAULT:"light",DARK:"dark",NAVY:"navy"}?t:"DEFAULT",i=document.createElement("link");i.type="text/css",i.rel="stylesheet",i.crossOrigin="anonymous",i.href=e[o]||e.DEFAULT,i.onload=function(){var e=document.createEvent("HTMLEvents");e.initEvent("resize",!0,!0),window.dispatchEvent(e)},document.head.appendChild(i)};
+        loadTheme(themeUrls);
+      }());
+    </script>
+    <link rel="stylesheet" crossorigin="anonymous" href="assets/vendor-6d02176ee6e73b4d69a4bd50f9a49012.css" >
+
+    
+<meta name="platform/config/environment" content="%7B%22modulePrefix%22%3A%22platform%22%2C%22environment%22%3A%22production%22%2C%22rootURL%22%3A%22%22%2C%22locationType%22%3A%22hash%22%2C%22indexRoute%22%3A%22platform%22%2C%22exportApplicationGlobal%22%3A%22wtpPlatform%22%2C%22EmberENV%22%3A%7B%22LOG_STACKTRACE_ON_DEPRECATION%22%3Afalse%2C%22_APPLICATION_TEMPLATE_WRAPPER%22%3Afalse%2C%22_DEFAULT_ASYNC_OBSERVERS%22%3Atrue%2C%22_JQUERY_INTEGRATION%22%3Afalse%2C%22_TEMPLATE_ONLY_GLIMMER_COMPONENTS%22%3Atrue%7D%2C%22APP%22%3A%7B%22trackingAppName%22%3A%22IG.TRADE.BROWSER.WEBTRADINGPLATFORM%22%2C%22URLS%22%3A%7B%22digitalServicingHost%22%3A%7B%22prod%22%3A%22www.ig.com%22%2C%22demo%22%3A%22demo.ig.com%22%2C%22uat%22%3A%22web.ig.com%22%2C%22test%22%3A%22net.ig.com%22%7D%2C%22igAssist%22%3A%7B%22test%22%3A%22https%3A%2F%2Fnet-dgs.ig.com%2Fig-assist%2Fapp%2Fauth%2Fintercom_loader.html%22%2C%22uat%22%3A%22https%3A%2F%2Fweb-dgs.ig.com%2Fig-assist%2Fapp%2Fauth%2Fintercom_loader.html%22%2C%22demo%22%3A%22%2F_ext%2Fdgs.ig.com%2Fig-assist%2Fapp%2Fauth%2Fintercom_loader.html%22%2C%22prod%22%3A%22%2F_ext%2Fdgs.ig.com%2Fig-assist%2Fapp%2Fauth%2Fintercom_loader.html%22%7D%2C%22considerAndAnalyseHost%22%3A%7B%22prod%22%3A%22www.ig.com%22%2C%22demo%22%3A%22demo.ig.com%22%2C%22uat%22%3A%22web.ig.com%22%2C%22test%22%3A%22net.ig.com%22%7D%2C%22igApiBaseUrls%22%3A%7B%22mirage%22%3A%22https%3A%2F%2Fnet-api.ig.com%22%2C%22test%22%3A%22https%3A%2F%2Fnet-api.ig.com%22%2C%22uat%22%3A%22https%3A%2F%2Fweb-api.ig.com%22%2C%22demo%22%3A%22%2F_ext%2Fdemo-api.ig.com%22%2C%22prod%22%3A%22%2F_ext%2Fapi.ig.com%22%7D%2C%22igMobileApiBaseUrls%22%3A%7B%22mirage%22%3A%22https%3A%2F%2Fnet-mobile-api.ig.com%22%2C%22test%22%3A%22https%3A%2F%2Fnet-mobile-api.ig.com%22%2C%22uat%22%3A%22https%3A%2F%2Fweb-mobile-api.ig.com%22%2C%22demo%22%3A%22https%3A%2F%2Fdemo-mobile-api.ig.com%22%2C%22prod%22%3A%22https%3A%2F%2Fmobile-api.ig.com%22%7D%2C%22rewards%22%3A%7B%22prod%22%3A%22%2Fsg%2Frewards%3Fsource%3Dwtp%22%2C%22demo%22%3A%22%2Fsg%2Frewards%3Fsource%3Dwtp%22%2C%22uat%22%3A%22https%3A%2F%2Fweb.ig.com%2Fsg%2Frewards%3Fsource%3Dwtp%22%2C%22test%22%3A%22https%3A%2F%2Fnet.ig.com%2Fsg%2Frewards%3Fsource%3Dwtp%22%7D%2C%22myIG%22%3A%7B%22mirage%22%3A%22https%3A%2F%2Fmirage.ig.com%2Fmyig%2Fgoto%2Fhomepage%22%2C%22prod%22%3A%22%2Fmyig%2Fgoto%2Fhomepage%22%2C%22demo%22%3A%22%2Fmyig%2Fgoto%2Fhomepage%22%2C%22uat%22%3A%22https%3A%2F%2Fweb.ig.com%2Fmyig%2Fgoto%2Fhomepage%22%2C%22test%22%3A%22https%3A%2F%2Fnet.ig.com%2Fmyig%2Fgoto%2Fhomepage%22%7D%2C%22logout%22%3A%7B%22prod%22%3A%22%2Fen%2F%22%2C%22demo%22%3A%22%2Fen%2F%22%2C%22uat%22%3A%22https%3A%2F%2Fweb.ig.com%2Fuk%2Fwelcome-page%22%2C%22test%22%3A%22https%3A%2F%2Fnet.ig.com%2Fuk%2Fwelcome-page%22%7D%2C%22myIGDeposit%22%3A%7B%22mirage%22%3A%22https%3A%2F%2Fmirage.ig.com%2Fmyig%2Fgoto%2Flive%2Faccounts%2F%7BaccountId%7D%2Fdeposit%22%2C%22test%22%3A%22https%3A%2F%2Fnet.ig.com%2Fmyig%2Fgoto%2Flive%2Faccounts%2F%7BaccountId%7D%2Fdeposit%22%2C%22uat%22%3A%22https%3A%2F%2Fweb.ig.com%2Fmyig%2Fgoto%2Flive%2Faccounts%2F%7BaccountId%7D%2Fdeposit%22%2C%22demo%22%3A%22%2Fmyig%2Fgoto%2Fdemo%2Faccounts%2F%7BaccountId%7D%2Fdeposit%22%2C%22prod%22%3A%22%2Fmyig%2Fgoto%2Flive%2Faccounts%2F%7BaccountId%7D%2Fdeposit%22%7D%2C%22myIGHistory%22%3A%7B%22mirage%22%3A%22https%3A%2F%2Fmirage.ig.com%2Fmyig%2Fgoto%2Flive%2Faccounts%2F%7BaccountId%7D%2Fhistory%22%2C%22test%22%3A%22https%3A%2F%2Fnet.ig.com%2Fmyig%2Fgoto%2Flive%2Faccounts%2F%7BaccountId%7D%2Fhistory%22%2C%22uat%22%3A%22https%3A%2F%2Fweb.ig.com%2Fmyig%2Fgoto%2Flive%2Faccounts%2F%7BaccountId%7D%2Fhistory%22%2C%22demo%22%3A%22%2Fmyig%2Fgoto%2Fdemo%2Faccounts%2F%7BaccountId%7D%2Fhistory%22%2C%22prod%22%3A%22%2Fmyig%2Fgoto%2Flive%2Faccounts%2F%7BaccountId%7D%2Fhistory%22%7D%2C%22myIGOverview%22%3A%7B%22test%22%3A%22https%3A%2F%2Fnet.ig.com%2F%7Bcountry%7D%2Fmyig%2Flive%2F%7BaccountId%7D%2Foverview%22%2C%22uat%22%3A%22https%3A%2F%2Fweb.ig.com%2F%7Bcountry%7D%2Fmyig%2Flive%2F%7BaccountId%7D%2Foverview%22%2C%22demo%22%3A%22%2F%7Bcountry%7D%2Fmyig%2Fdemo%2F%7BaccountId%7D%2Foverview%22%2C%22prod%22%3A%22%2F%7Bcountry%7D%2Fmyig%2Flive%2F%7BaccountId%7D%2Foverview%22%7D%2C%22myIGDataFeeds%22%3A%7B%22mirage%22%3A%22https%3A%2F%2Fmirage.ig.com%2Fuk%2Fmyig%2Fsettings%2Fdata-feeds%22%2C%22test%22%3A%22https%3A%2F%2Fnet.ig.com%2Fuk%2Fmyig%2Fsettings%2Fdata-feeds%22%2C%22uat%22%3A%22https%3A%2F%2Fweb.ig.com%2Fuk%2Fmyig%2Fsettings%2Fdata-feeds%22%2C%22demo%22%3A%22%2Fuk%2Fmyig%2Fsettings%2Fdata-feeds%22%2C%22prod%22%3A%22%2Fuk%2Fmyig%2Fsettings%2Fdata-feeds%22%7D%2C%22myIgAddAccount%22%3A%7B%22mirage%22%3A%22https%3A%2F%2Fmirage.ig.com%2F%7Bcountry%7D%2Fmyig%2Fadd-accounts%22%2C%22test%22%3A%22https%3A%2F%2Fnet.ig.com%2F%7Bcountry%7D%2Fmyig%2Fadd-accounts%22%2C%22uat%22%3A%22https%3A%2F%2Fweb.ig.com%2F%7Bcountry%7D%2Fmyig%2Fadd-accounts%22%2C%22demo%22%3A%22%2F%7Bcountry%7D%2Fmyig%2Fadd-accounts%22%2C%22prod%22%3A%22%2F%7Bcountry%7D%2Fmyig%2Fadd-accounts%22%7D%2C%22myIGUpgradeToLiveLink%22%3A%7B%22prod%22%3A%22%2Fmyig%2Fgoto%2Fdemo_to_live%22%2C%22demo%22%3A%22%2Fmyig%2Fgoto%2Fdemo_to_live%22%2C%22uat%22%3A%22https%3A%2F%2Fweb.ig.com%2Fmyig%2Fgoto%2Fdemo_to_live%22%2C%22test%22%3A%22https%3A%2F%2Fnet.ig.com%2Fmyig%2Fgoto%2Fdemo_to_live%22%7D%2C%22switchAccount%22%3A%7B%22test%22%3A%22https%3A%2F%2Fnet.ig.com%2Fvalidate%2Fapi%2Fgoto%2F%7BplatformType%7D%3FsecureToken%3D%7BencryptedToken%7D%26accountId%3D%7BaccountId%7D%22%2C%22uat%22%3A%22https%3A%2F%2Fweb.ig.com%2Fvalidate%2Fapi%2Fgoto%2F%7BplatformType%7D%3FsecureToken%3D%7BencryptedToken%7D%26accountId%3D%7BaccountId%7D%22%2C%22demo%22%3A%22%2Fvalidate%2Fapi%2Fgoto%2F%7BplatformType%7D%3FsecureToken%3D%7BencryptedToken%7D%26accountId%3D%7BaccountId%7D%22%2C%22prod%22%3A%22%2Fvalidate%2Fapi%2Fgoto%2F%7BplatformType%7D%3FsecureToken%3D%7BencryptedToken%7D%26accountId%3D%7BaccountId%7D%22%7D%2C%22myIgAnalysisNews%22%3A%7B%22mirage%22%3A%22https%3A%2F%2Fmirage.ig.com%2F%7BcountryOrLocale%7D%2Fplatforms-news.newsarticles.json%22%2C%22test%22%3A%22https%3A%2F%2Fnet.ig.com%2F%7BcountryOrLocale%7D%2Fplatforms-news.newsarticles.json%22%2C%22uat%22%3A%22https%3A%2F%2Fweb.ig.com%2F%7BcountryOrLocale%7D%2Fplatforms-news.newsarticles.json%22%2C%22demo%22%3A%22%2F%7BcountryOrLocale%7D%2Fplatforms-news.newsarticles.json%22%2C%22prod%22%3A%22%2F%7BcountryOrLocale%7D%2Fplatforms-news.newsarticles.json%22%7D%2C%22myIgAnalysisVideos%22%3A%7B%22mirage%22%3A%22https%3A%2F%2Fmirage.ig.com%2F%7BcountryOrLocale%7D%2Fplatforms-videos.newsarticles.json%22%2C%22test%22%3A%22https%3A%2F%2Fnet.ig.com%2F%7BcountryOrLocale%7D%2Fplatforms-videos.newsarticles.json%22%2C%22uat%22%3A%22https%3A%2F%2Fweb.ig.com%2F%7BcountryOrLocale%7D%2Fplatforms-videos.newsarticles.json%22%2C%22demo%22%3A%22%2F%7BcountryOrLocale%7D%2Fplatforms-videos.newsarticles.json%22%2C%22prod%22%3A%22%2F%7BcountryOrLocale%7D%2Fplatforms-videos.newsarticles.json%22%7D%2C%22tastyfxAnalysisNews%22%3A%7B%22mirage%22%3A%22https%3A%2F%2Fmirage.tastyfx.com%2Fpage-data%2Fnews%2Fall-articles%2Fpage-data.json%22%2C%22test%22%3A%22https%3A%2F%2Fwww.tastyfx.com%2Fpage-data%2Fnews%2Fall-articles%2Fpage-data.json%22%2C%22uat%22%3A%22https%3A%2F%2Fwww.tastyfx.com%2Fpage-data%2Fnews%2Fall-articles%2Fpage-data.json%22%2C%22demo%22%3A%22https%3A%2F%2Fwww.tastyfx.com%2Fpage-data%2Fnews%2Fall-articles%2Fpage-data.json%22%2C%22prod%22%3A%22https%3A%2F%2Fwww.tastyfx.com%2Fpage-data%2Fnews%2Fall-articles%2Fpage-data.json%22%7D%2C%22myIgW8Ben%22%3A%7B%22mirage%22%3A%22https%3A%2F%2Fmirage.ig.com%2Fmyig%2Fgoto%2Fsettings%2Fw8ben%22%2C%22test%22%3A%22https%3A%2F%2Fnet.ig.com%2Fmyig%2Fgoto%2Fsettings%2Fw8ben%22%2C%22uat%22%3A%22https%3A%2F%2Fweb.ig.com%2Fmyig%2Fgoto%2Fsettings%2Fw8ben%22%2C%22demo%22%3A%22%2Fmyig%2Fgoto%2Fsettings%2Fw8ben%22%2C%22prod%22%3A%22%2Fmyig%2Fgoto%2Fsettings%2Fw8ben%22%7D%2C%22reutersVideo%22%3A%7B%22mirage%22%3A%22https%3A%2F%2Fmirage.ig.com%22%2C%22test%22%3A%22https%3A%2F%2Fembed.newscasts.refinitiv.com%2Fkwf%2Fwidget%2Fcaas%22%2C%22uat%22%3A%22https%3A%2F%2Fembed.newscasts.refinitiv.com%2Fkwf%2Fwidget%2Fcaas%22%2C%22demo%22%3A%22https%3A%2F%2Fembed.newscasts.refinitiv.com%2Fkwf%2Fwidget%2Fcaas%22%2C%22prod%22%3A%22https%3A%2F%2Fembed.newscasts.refinitiv.com%2Fkwf%2Fwidget%2Fcaas%22%7D%2C%22depositVirtualFunds%22%3A%7B%22mirage%22%3A%22https%3A%2F%2Fmirage.ig.com%22%2C%22test%22%3A%22https%3A%2F%2Fnet-cpm.ig.com%2Fpayments-gateway%2Fpayments%2Fdemo%2Fdeposit%22%2C%22uat%22%3A%22https%3A%2F%2Fweb-cpm.ig.com%2Fpayments-gateway%2Fpayments%2Fdemo%2Fdeposit%22%2C%22demo%22%3A%22%2Fpayments-gateway%2Fpayments%2Fdemo%2Fdeposit%22%7D%2C%22jit%22%3A%7B%22mirage%22%3A%22https%3A%2F%2Fmirage.ig.com%2Fmyig%2Fgoto%2Fsettings%2Fjapanese_insider_trading%22%2C%22test%22%3A%22https%3A%2F%2Fnet.ig.com%2Fmyig%2Fgoto%2Fsettings%2Fjapanese_insider_trading%22%2C%22uat%22%3A%22https%3A%2F%2Fweb.ig.com%2Fmyig%2Fgoto%2Fsettings%2Fjapanese_insider_trading%22%2C%22prod%22%3A%22%2Fmyig%2Fgoto%2Fsettings%2Fjapanese_insider_trading%22%7D%2C%22cryptoJit%22%3A%7B%22mirage%22%3A%22https%3A%2F%2Fmirage.ig.com%2Fjp%2Fmyig%2Fsettings%2Fjapanese-crypto-insider-trading%22%2C%22test%22%3A%22https%3A%2F%2Fnet.ig.com%2Fjp%2Fmyig%2Fsettings%2Fjapanese-crypto-insider-trading%22%2C%22uat%22%3A%22https%3A%2F%2Fweb.ig.com%2Fjp%2Fmyig%2Fsettings%2Fjapanese-crypto-insider-trading%22%2C%22prod%22%3A%22%2Fjp%2Fmyig%2Fsettings%2Fjapanese-crypto-insider-trading%22%7D%2C%22cryptoAssessment%22%3A%7B%22mirage%22%3A%22https%3A%2F%2Fmirage.ig.com%2Fmyig%2Fgoto%2Fsettings%2Fuae_cfd_crypto_assessment%22%2C%22test%22%3A%22https%3A%2F%2Fnet.ig.com%2Fmyig%2Fgoto%2Fsettings%2Fuae_cfd_crypto_assessment%22%2C%22uat%22%3A%22https%3A%2F%2Fweb.ig.com%2Fmyig%2Fgoto%2Fsettings%2Fuae_cfd_crypto_assessment%22%2C%22prod%22%3A%22%2Fmyig%2Fgoto%2Fsettings%2Fuae_cfd_crypto_assessment%22%7D%2C%22tastyPlatform%22%3A%7B%22mirage%22%3A%22https%3A%2F%2Fig.staging-tasty.works%2Foauth-landing.html%22%2C%22test%22%3A%22https%3A%2F%2Fig.staging-tasty.works%2Foauth-landing.html%22%2C%22uat%22%3A%22https%3A%2F%2Fig.staging-tasty.works%2Foauth-landing.html%22%2C%22demo%22%3A%22https%3A%2F%2Fig.tastytrade.com%2Foauth-landing.html%22%2C%22prod%22%3A%22https%3A%2F%2Fig.tastytrade.com%2Foauth-landing.html%22%7D%2C%22telescope%22%3A%7B%22mirage%22%3A%22https%3A%2F%2Fnet-api.ig.com%2Ftelescope-service%22%2C%22test%22%3A%22https%3A%2F%2Fnet-api.ig.com%2Ftelescope-service%22%2C%22uat%22%3A%22https%3A%2F%2Fweb-api.ig.com%2Ftelescope-service%22%2C%22demo%22%3A%22%2F_ext%2Fdemo-api.ig.com%2Ftelescope-service%22%2C%22prod%22%3A%22%2F_ext%2Fapi.ig.com%2Ftelescope-service%22%7D%2C%22paymentsWidget%22%3A%7B%22mirage%22%3A%22https%3A%2F%2Fnet-cpm.ig.com%2Fpayins%2F%22%2C%22test%22%3A%22https%3A%2F%2Fnet-cpm.ig.com%2Fpayins%2F%22%2C%22uat%22%3A%22https%3A%2F%2Fweb-cpm.ig.com%2Fpayins%2F%22%2C%22demo%22%3A%22%2Fpayins%2F%22%2C%22prod%22%3A%22%2Fpayins%2F%22%7D%2C%22rewardsCentreWidget%22%3A%7B%22mirage%22%3A%22https%3A%2F%2Fnet.ig.com%2Frewardscenter%2Findex.html%22%2C%22test%22%3A%22https%3A%2F%2Fnet.ig.com%2Frewardscenter%2Findex.html%22%2C%22uat%22%3A%22https%3A%2F%2Fweb.ig.com%2Frewardscenter%2Findex.html%22%2C%22demo%22%3A%22%22%2C%22prod%22%3A%22%2Frewardscenter%2Findex.html%22%7D%7D%2C%22name%22%3A%22platform%22%2C%22version%22%3A%220.6955.0%2Ba8dc6f90%22%7D%2C%22faviconData%22%3A%7B%22ig%22%3A%7B%22url%22%3A%22assets%2Ffavicon-32x32.png%22%2C%22type%22%3A%22image%2Fpng%22%2C%22sizes%22%3A%2232x32%22%7D%2C%22ig-apple-touch%22%3A%7B%22url%22%3A%22assets%2Fapple-touch-icon.png%22%2C%22type%22%3A%22image%2Fpng%22%2C%22sizes%22%3A%22180x180%22%7D%2C%22ig-uk%22%3A%7B%22url%22%3A%22assets%2Ffavicon-uk-64x64.png%22%2C%22type%22%3A%22image%2Fpng%22%2C%22sizes%22%3A%2264x64%22%7D%2C%22ig-uk-apple-touch%22%3A%7B%22url%22%3A%22assets%2Fapple-touch-icon-uk.png%22%2C%22type%22%3A%22image%2Fpng%22%2C%22sizes%22%3A%22460x460%22%7D%2C%22ig-us%22%3A%7B%22url%22%3A%22assets%2Fig-us-favicon.svg%22%2C%22type%22%3A%22image%2Fsvg%2Bxml%22%2C%22sizes%22%3A%22any%22%7D%2C%22ig-us-apple-touch%22%3A%7B%22url%22%3A%22assets%2Fig-us-touch-icon.png%22%2C%22type%22%3A%22image%2Fpng%22%2C%22sizes%22%3A%22180x180%22%7D%7D%2C%22themeUrls%22%3A%7B%22DEFAULT%22%3A%22assets%2Fthemes%2Fdefault.css%22%2C%22DARK%22%3A%22assets%2Fthemes%2Fdark.css%22%2C%22NAVY%22%3A%22assets%2Fthemes%2Fnavy.css%22%7D%2C%22moment%22%3A%7B%22includeLocales%22%3A%5B%22en-gb%22%2C%22de%22%2C%22fr%22%2C%22it%22%2C%22es%22%2C%22nl%22%2C%22nn%22%2C%22nb%22%2C%22pt%22%2C%22sv%22%2C%22ja%22%2C%22zh-cn%22%2C%22zh-tw%22%5D%7D%2C%22ember-cli-mirage%22%3A%7B%22enabled%22%3Afalse%2C%22trackRequests%22%3Atrue%7D%2C%22availableIgEnvironments%22%3A%7B%22prod%22%3A%22http%3A%2F%2Flocalhost%3A8080%22%2C%22demo%22%3A%22https%3A%2F%2Fdemo-deal.ig.com%22%2C%22uat%22%3A%22https%3A%2F%2Fweb-deal.ig.com%22%2C%22test%22%3A%22https%3A%2F%2Fnet-deal.ig.com%22%7D%2C%22platformIgEnvironments%22%3A%7B%22prod%22%3A%22www.ig.com%22%2C%22demo%22%3A%22demo.ig.com%22%2C%22uat%22%3A%22web.ig.com%22%2C%22test%22%3A%22net.ig.com%22%2C%22dev%22%3A%22localhost%22%7D%2C%22IG_ENVS%22%3A%7B%22PROD%22%3A%22prod%22%2C%22DEMO%22%3A%22demo%22%2C%22UAT%22%3A%22uat%22%2C%22TEST%22%3A%22test%22%2C%22DEV%22%3A%22dev%22%7D%2C%22ember-simple-auth%22%3A%7B%22crossOriginWhitelist%22%3A%5B%22https%3A%2F%2Fdeal.ig.com%22%2C%22https%3A%2F%2Fdemo-deal.ig.com%22%2C%22https%3A%2F%2Fweb-deal.ig.com%22%2C%22https%3A%2F%2Fnet-deal.ig.com%22%5D%2C%22routeAfterAuthentication%22%3A%22platform%22%7D%7D" />
+<script>var __manifest_iggroupalerts = {"0":"assets/iggroupalerts/locale-de-f02a5aa8edfe1c76cca0932f045014c3.js","1":"assets/iggroupalerts/locale-en-618ec4699b80748e478e92658101ccbd.js","2":"assets/iggroupalerts/locale-en-GB-zam-07ec3b77425225a7d9b45b985b53dc57.js","3":"assets/iggroupalerts/locale-en-GB-zim-400ddbdff526ae33cc0956515004f932.js","4":"assets/iggroupalerts/locale-en-US-5c24375f1a357bcccfab4d840df61cd4.js","5":"assets/iggroupalerts/locale-en-ZA-zam-68ee502809c21e083de833512dbf6945.js","6":"assets/iggroupalerts/locale-en-ZA-zim-fd1b8020946c4cbcd1b1e58ac186a46d.js","7":"assets/iggroupalerts/locale-es-e8557ac49720a06d0ec797001f0aa881.js","8":"assets/iggroupalerts/locale-fr-cc834d3c572315f0cbd3b33dd51f433a.js","9":"assets/iggroupalerts/locale-it-676958887cc018d011aec77b06f20138.js","10":"assets/iggroupalerts/locale-ja-71366a691ab1139b0641bebb391c9131.js","11":"assets/iggroupalerts/locale-nl-025bea7513b4526fd24daa5eb9f6eaba.js","12":"assets/iggroupalerts/locale-no-1f4a7e90bad187549275594b119c07a7.js","13":"assets/iggroupalerts/locale-pt-59eb4bebcfa0eebc153310e0749cff6e.js","14":"assets/iggroupalerts/locale-sv-cfc15e80cdc1a3c0e19ca22e9952a969.js","15":"assets/iggroupalerts/locale-zh-CN-290daa3028f3065b2a44676c65f5a631.js","16":"assets/iggroupalerts/locale-zh-TW-577f39f95943aba6827c7f41d5ba9ddd.js","17":"assets/iggroupalerts/app-eb4fe925a6bfb1cc281704940821dd85.js"};var __manifest_iggroupfeed = {"0":"assets/iggroupfeed/locale-de-34c075e51a01336b2b84dbc16d9077fe.js","1":"assets/iggroupfeed/locale-en-a23e3e0b497fa073ecdfc5bd325dadaf.js","2":"assets/iggroupfeed/locale-en-GB-aus-f07cbd451be0b66faff479c473c8a138.js","3":"assets/iggroupfeed/locale-en-GB-igs-a7cadebd376719ff01d25bf9b6a0d9c9.js","4":"assets/iggroupfeed/locale-en-GB-zam-56229a6e6047c86e050106966636f86a.js","5":"assets/iggroupfeed/locale-en-GB-zim-df5ff2d22c2a0a5724d9babc8527545a.js","6":"assets/iggroupfeed/locale-en-US-6913d6b61eb7a8fa0d96a809c2c84366.js","7":"assets/iggroupfeed/locale-en-ZA-zam-4c6e66f2578a40c99bfdfba917590a63.js","8":"assets/iggroupfeed/locale-en-ZA-zim-6fd489adfd791225a023777c803f2fe5.js","9":"assets/iggroupfeed/locale-es-7b852a6eb20cb464f5f70141ee1cb721.js","10":"assets/iggroupfeed/locale-fr-6d8bd9f8369c51151cc700780390d2de.js","11":"assets/iggroupfeed/locale-it-d3b3d721733935cdccd0b5d5180749e4.js","12":"assets/iggroupfeed/locale-ja-71c17aea3b07d93c94aabdd4e303d6df.js","13":"assets/iggroupfeed/locale-nl-1c6460e35a5ad3862f963497f2cb6d37.js","14":"assets/iggroupfeed/locale-no-c39d08390333ffb91efdabaf4f6e73ba.js","15":"assets/iggroupfeed/locale-pt-1d3e8e7f847cc086bb90788860f0ddd1.js","16":"assets/iggroupfeed/locale-sv-dbe01be4d9f38bb707b69499f5e50a8b.js","17":"assets/iggroupfeed/locale-zh-CN-f9733a23362269ef4168b26f0284eeb1.js","18":"assets/iggroupfeed/locale-zh-TW-64f19b96cfdedad7e444f78116a2251e.js","19":"assets/iggroupfeed/app-d0e397e76242702f2fe3e5a86d9701f7.js"};var __manifest_iggroupnews = {"0":"assets/iggroupnews/locale-de-ecd70ccad47573633853f197b9b600f7.js","1":"assets/iggroupnews/locale-en-c059393f7cfcc596b3087179d05a8ce9.js","2":"assets/iggroupnews/locale-en-US-94bb535ce417505699582f6e4aa67bef.js","3":"assets/iggroupnews/locale-es-f78ceda6fa0f9c3b341dd9b182be2ba1.js","4":"assets/iggroupnews/locale-fr-a5677c042344f5e7fc6cc85227a77472.js","5":"assets/iggroupnews/locale-it-404f5798b27c4afe64e311e20e6ccb38.js","6":"assets/iggroupnews/locale-ja-938d32347812d7aef0c5b870fcf80eb0.js","7":"assets/iggroupnews/locale-nl-8f77d60bdfc8d8532ec015df219103b8.js","8":"assets/iggroupnews/locale-no-964028b958f501889d1fa301592bfbc7.js","9":"assets/iggroupnews/locale-pt-3f6c58989c10f835348317b5ac4c655a.js","10":"assets/iggroupnews/locale-sv-a59c1f5feb0a7c5e4010bd859360d7d1.js","11":"assets/iggroupnews/locale-zh-CN-f6d9ffe8073fc4bddf6b27d3036e92eb.js","12":"assets/iggroupnews/locale-zh-TW-6a96403e4dc5882c6aab24638f6e068a.js","13":"assets/iggroupnews/locale-zh-TW-inm-3e38093d00b223c639f8e8eedffdf06d.js","14":"assets/iggroupnews/app-bfe91e99f175d12b748a60e6b81b9b5b.js"};var __manifest_iggroupsearchbrowse = {"0":"assets/iggroupsearchbrowse/locale-de-78390adfe3f4cbcb416bffd163b353a1.js","1":"assets/iggroupsearchbrowse/locale-en-c89c114eda3ab0dc17559464f6c4f889.js","2":"assets/iggroupsearchbrowse/locale-en-GB-zam-98c0c3369c0bdae95408fe44a4d30f68.js","3":"assets/iggroupsearchbrowse/locale-en-GB-zim-6ccc3755d48eba2e62e777018ebdea15.js","4":"assets/iggroupsearchbrowse/locale-en-ZA-zam-bd88cf06b8fc4ae1c4713be0509c76dd.js","5":"assets/iggroupsearchbrowse/locale-en-ZA-zim-8036d2ba34454456408148d07f861387.js","6":"assets/iggroupsearchbrowse/locale-es-563d2ec6ecf6830c13d518411af9a524.js","7":"assets/iggroupsearchbrowse/locale-fr-b685837a4493d98afafd4342edabe791.js","8":"assets/iggroupsearchbrowse/locale-it-bcb9412d74927625c0efe970413979b6.js","9":"assets/iggroupsearchbrowse/locale-ja-730106d02a7140cc338fe6477d1b7c4f.js","10":"assets/iggroupsearchbrowse/locale-nl-bf7fa099ddf01d8f7deb49f35026cd2d.js","11":"assets/iggroupsearchbrowse/locale-no-116b4100eb131ddc3d38af6f22de889d.js","12":"assets/iggroupsearchbrowse/locale-pt-803426f9571cf702fdd195cccddba20a.js","13":"assets/iggroupsearchbrowse/locale-sv-38ca255c92ccf17b2a6c9b4047d1c4fc.js","14":"assets/iggroupsearchbrowse/locale-zh-CN-6e220d6082552ac27fc752a58fcfcd5f.js","15":"assets/iggroupsearchbrowse/locale-zh-TW-879e1396ce73e29b405afb4d939a6f90.js","16":"assets/iggroupsearchbrowse/app-0be96dfd59b462900dffab1cd5014986.js"};var __manifest_iggroupsignals = {"0":"assets/iggroupsignals/locale-de-ef6fe5715b1ca511a493ce85f4951c40.js","1":"assets/iggroupsignals/locale-en-682d774489fe57b580cbc227f32bdac3.js","2":"assets/iggroupsignals/locale-en-US-80a1ee7a7f9160df7715ea207fa194a1.js","3":"assets/iggroupsignals/locale-es-65f7426cc113aa6fe3bc3e57cbadac1d.js","4":"assets/iggroupsignals/locale-fr-d4249ff54ede07f195ec04f7d6dc4ec6.js","5":"assets/iggroupsignals/locale-it-c9f3560729462a349704fad08a5911e0.js","6":"assets/iggroupsignals/locale-ja-791e34cee731a8bcf1ca21734437d58b.js","7":"assets/iggroupsignals/locale-nl-556c837971c2b0bc26b9cc9343c9eb86.js","8":"assets/iggroupsignals/locale-no-d0b2bbbd8d0ce665374ae94fa14f96c0.js","9":"assets/iggroupsignals/locale-pt-158403cd06eca111cd269b846ecb8d8f.js","10":"assets/iggroupsignals/locale-sv-9d30c7f2e97bc58aa242f4cb66181c50.js","11":"assets/iggroupsignals/locale-zh-CN-e697d496664741c8c4a3de5094acf95b.js","12":"assets/iggroupsignals/locale-zh-TW-5c3bdb68564f02770295eaaa3305dd68.js","13":"assets/iggroupsignals/app-2d264f3da1e7a6232069685f6cb229df.js"};var __manifest_iggrouphistory = {"0":"assets/iggrouphistory/locale-de-ad38316c1af7ef604fc2308bae86c91b.js","1":"assets/iggrouphistory/locale-de-DE-atf-9806a9eb2ffbad787ccabcc6f121cf5f.js","2":"assets/iggrouphistory/locale-de-DE-def-db76a4d52ab58abb751685d1e2cda78b.js","3":"assets/iggrouphistory/locale-en-c8c9d4d457e274820dcc3f1036ec957b.js","4":"assets/iggrouphistory/locale-en-GB-auf-a98dc5675d3dbc9514852e4db4d8ba1b.js","5":"assets/iggrouphistory/locale-en-GB-enf-88c836e9c2c8a54e2ae5ccba99305637.js","6":"assets/iggrouphistory/locale-en-US-82502f1b0e02bff841ddc63cbdc6eb4e.js","7":"assets/iggrouphistory/locale-es-db4764f028a73990742ff3f1becdc316.js","8":"assets/iggrouphistory/locale-es-ES-esf-c4e0c68a50d815451fc663428b8408a9.js","9":"assets/iggrouphistory/locale-fr-6778427dc24abecd4fb4a4836313c00c.js","10":"assets/iggrouphistory/locale-fr-FR-frf-acf392264d64468b9fa382eecff914c2.js","11":"assets/iggrouphistory/locale-it-bb20cc34139b7a5e565042c009d19f2d.js","12":"assets/iggrouphistory/locale-it-IT-itf-65ad875a043cacc0457f82bb22e581ac.js","13":"assets/iggrouphistory/locale-ja-7ea7ea200bd9271bc7976e7629ad9361.js","14":"assets/iggrouphistory/locale-nl-00018c917d315f2d8d86c6a538d95187.js","15":"assets/iggrouphistory/locale-nl-NL-nlf-94a2c18e1c5de31901f944b1fedd2453.js","16":"assets/iggrouphistory/locale-no-a9bfa403353b21324dba1a3ff9b9a454.js","17":"assets/iggrouphistory/locale-no-NO-nof-16b18e8d952c8060dc87b84707eade13.js","18":"assets/iggrouphistory/locale-pt-97b8893eb57ea7e0e529fe304ca00ffd.js","19":"assets/iggrouphistory/locale-pt-PT-pof-f7408449458c48d0358a8bb522e4b3b3.js","20":"assets/iggrouphistory/locale-sv-87b0f0f10513e4aaacce2b15bf8df69d.js","21":"assets/iggrouphistory/locale-sv-SE-sef-298a71e23e29f13fc0cf38edea3a3bbe.js","22":"assets/iggrouphistory/locale-zh-CN-9c040acb409ad584e9cf4849c9d427a2.js","23":"assets/iggrouphistory/locale-zh-TW-32237cf4090858757fade8d86d307606.js","24":"assets/iggrouphistory/app-dcb0ee306c5b2ee8dda31f0772e09222.js"};</script>
+<link rel="preconnect" href="/_ext/wtp.ig.com" crossorigin="anonymous" /><link rel="preconnect" href="/_ext/demo-wtp.ig.com" crossorigin="anonymous" />
+
+        <script crossorigin="anonymous" src="assets/system-6c38e905dbc4dfb5c297c9c08192a6a4.js" ></script>
+        <script crossorigin="anonymous" src="assets/import-map-loader-475331c84228df327d0511539b256987.js" ></script>
+      
+    <style data-preloader>@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+body {
+  background: #f5f6f7;
+  padding: 0;
+  margin: 0;
+}
+
+#splash_icon {
+  animation: spin 600ms steps(12, end) infinite;
+  width: 32px;
+  height: 32px;
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  margin-left: -16px;
+  margin-top: -16px;
+}
+
+.no-script-notification {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  display: table;
+}
+
+.no-script-notification .centered-content {
+  display: table-cell;
+  vertical-align: middle;
+  text-align: center;
+}
+
+.no-script-notification .centered-content .container {
+  padding: 15px;
+  border-radius: 4px;
+  margin: auto;
+  color: #262629;
+  font-family: 'Matter IG', Arial, sans-serif;
+  font-size: 18px;
+  font-weight: 500;
+}
+</style>
+    <noscript data-preloader><style type="text/css">
+  #splash_icon {
+    display: none;
+  }
+</style>
+</noscript>
+
+    <link rel="icon">
+    <link rel="apple-touch-icon">
+    <meta name="msapplication-TileColor" content="#FFFFFF">
+    <meta name="msapplication-TileImage" content="assets/mstile-150x150-bb1a8275304d549212bd53e056bcdfaf.png">
+
+    
+       <script>
+          function getJsMemory(key) {
+            return window.performance.memory ? window.performance.memory[key] : null;
+          }
+        </script>
+  </head>
+
+  <body>
+    
+        <script>
+          window.__LOCALES = {"assets":{"msg":"locales/assets.txt"},"de-DE-atf":{"msg":"locales/de-DE-atf-0d14755770938aa854ebbf86ae6dfc17.txt"},"de-DE-atm":{"msg":"locales/de-DE-atm-d85ee400a3b581b2b6be160fc0aeed8b.txt"},"de-DE-chm":{"msg":"locales/de-DE-chm-ec6098eb6e74129ad000a42f371c0d25.txt"},"de-DE-def":{"msg":"locales/de-DE-def-fd419d935fc057d959dea3ace7bdc84f.txt"},"de":{"msg":"locales/de-dfae23d4a01280a66d4481eed6c8d0e1.txt"},"en-GB-auf":{"msg":"locales/en-GB-auf-4dcaae94c770d37363063a638406a9f1.txt"},"en-GB-aum":{"msg":"locales/en-GB-aum-00c885988820d748713d6654bd010fb4.txt"},"en-GB-auo":{"msg":"locales/en-GB-auo-4412134c039b1ab322f44ab00512eb1d.txt"},"en-GB-aus":{"msg":"locales/en-GB-aus-9e1203f64ee7ce419c9ef7d8a0c067b6.txt"},"en-GB-chm":{"msg":"locales/en-GB-chm-c25ea9a2998b089fb0f7d3601c2ccd54.txt"},"en-GB-cpb":{"msg":"locales/en-GB-cpb-40a57eb0416fc8221ccf502f15f449f9.txt"},"en-GB-dbm":{"msg":"locales/en-GB-dbm-9049099b2becc40a8eec4818a2f6598a.txt"},"en-GB-dbs":{"msg":"locales/en-GB-dbs-bad44234adf50569291ccd813e84ddf7.txt"},"en-GB-enf":{"msg":"locales/en-GB-enf-46c620e85dc6ecd1e91df0c1b30260b7.txt"},"en-GB-eng":{"msg":"locales/en-GB-eng-fb740981cbbf07eb9e5dd77a35213a2b.txt"},"en-GB-ief":{"msg":"locales/en-GB-ief-8576ddadb6c207b48e811b08990470a4.txt"},"en-GB-iei":{"msg":"locales/en-GB-iei-087dde02315896957a13593523e3bcde.txt"},"en-GB-iem":{"msg":"locales/en-GB-iem-b7c14a80e3db32eced091931b049c36b.txt"},"en-GB-ies":{"msg":"locales/en-GB-ies-89153395e3803c60efa9c30f5ebfeb04.txt"},"en-GB-igf":{"msg":"locales/en-GB-igf-84de291bf45c2fdd049ba0cbaa1cb5b9.txt"},"en-GB-igi":{"msg":"locales/en-GB-igi-ef3ab2d44c7237e87675367789ed2f68.txt"},"en-GB-igm":{"msg":"locales/en-GB-igm-8a3b9fec141a6faaed9f672a3d750959.txt"},"en-GB-igs":{"msg":"locales/en-GB-igs-a916b797000278cad5a8c67a5b55dd71.txt"},"en-GB-inm":{"msg":"locales/en-GB-inm-efcb5184d0c79abab628831ad740e961.txt"},"en-GB-isa":{"msg":"locales/en-GB-isa-39eb1b5eb519617fc22548fe7b8f651f.txt"},"en-GB-jsa":{"msg":"locales/en-GB-jsa-39eb1b5eb519617fc22548fe7b8f651f.txt"},"en-GB-sgx":{"msg":"locales/en-GB-sgx-3652d0c9786bdb1ce10113422d2c9c38.txt"},"en-GB-sip":{"msg":"locales/en-GB-sip-d25b8c7c6a9eca9eb9d8424f0ff9bfd9.txt"},"en-GB-ukc":{"msg":"locales/en-GB-ukc-e38b833bb7ab4ab070862755d123c69c.txt"},"en-GB-zam":{"msg":"locales/en-GB-zam-25ac8e34bd154c8e7586aecb65924840.txt"},"en-GB-zim":{"msg":"locales/en-GB-zim-25ac8e34bd154c8e7586aecb65924840.txt"},"en-US-usp":{"msg":"locales/en-US-usp-1bdb83057f39cfeabd70b5997e66b86a.txt"},"en-US":{"msg":"locales/en-US-9dc5ddcbdc959e26bc520aaf8696b0cf.txt"},"en-ZA-zam":{"msg":"locales/en-ZA-zam-25ac8e34bd154c8e7586aecb65924840.txt"},"en-ZA-zim":{"msg":"locales/en-ZA-zim-25ac8e34bd154c8e7586aecb65924840.txt"},"en":{"msg":"locales/en-afef2b9bf8e5764bcd3d4805660b50ed.txt"},"es-ES-esf":{"msg":"locales/es-ES-esf-13d624570b8a00069fadb63f534e297a.txt"},"es-ES-inm":{"msg":"locales/es-ES-inm-5d416d61310c453ee45d0567e762f98e.txt"},"es":{"msg":"locales/es-9e15673c0b44121f6a299d2bd1c976e8.txt"},"fr-FR-chm":{"msg":"locales/fr-FR-chm-ea191fcd1833e8d2471f491d0fcdac42.txt"},"fr-FR-fra":{"msg":"locales/fr-FR-fra-852a8db05e7b7f0f1e7356c94421b728.txt"},"fr-FR-frf":{"msg":"locales/fr-FR-frf-3e8d7276580cff1ba53068cccedf0f68.txt"},"fr":{"msg":"locales/fr-3df6b7bd6df1a1b273bad19141d7dca7.txt"},"it-IT-chm":{"msg":"locales/it-IT-chm-a72bc593ca8e3464013aa448b9826fb8.txt"},"it-IT-itf":{"msg":"locales/it-IT-itf-9b3825a08b9272258d565b12c3ca59cb.txt"},"it":{"msg":"locales/it-804a5f6aa262316e31ff605a1866eb69.txt"},"ja":{"msg":"locales/ja-c0bf36143c018a6b17ff2fc5e1b62af4.txt"},"nl-NL-nlf":{"msg":"locales/nl-NL-nlf-79ffa294d3c14313c7e79f0b74e2f50a.txt"},"nl":{"msg":"locales/nl-aa5790324e65b5321102ae8b60423e86.txt"},"no-NO-nof":{"msg":"locales/no-NO-nof-70e059e26a7c0495d640cea97ab946d1.txt"},"no":{"msg":"locales/no-eb2d4a1d23a211e353216207b424f9a4.txt"},"pt-PT-pof":{"msg":"locales/pt-PT-pof-894f5c501aca2b27ae099d5dc64bb16f.txt"},"pt":{"msg":"locales/pt-84641f64b1ffc6bf0cf509825ff7b589.txt"},"sv-SE-sef":{"msg":"locales/sv-SE-sef-03aee7a9c808a7c6ea2ef12384ddd001.txt"},"sv":{"msg":"locales/sv-b19f2e870a0e08c8354ec8eda085a599.txt"},"zh-CN-inm":{"msg":"locales/zh-CN-inm-65b5a2ee9341c49e81c81861c9574809.txt"},"zh-CN":{"msg":"locales/zh-CN-38613592e6a2dad5b42970c48e6b9d97.txt"},"zh-TW-inm":{"msg":"locales/zh-TW-inm-d03f9ec83b58a933cdec375f6f95d4b2.txt"},"zh-TW":{"msg":"locales/zh-TW-deeabaf480ab7900e660f283c3d9d01a.txt"}};
+        </script>
+      
+<script src="assets/lightstreamer-core.min-81c13f8dee4d3ea9be4d1ae5d133619a.js" crossorigin="anonymous" data-lightstreamer-ns="Lightstreamer" ></script>
+    <div data-preloader><div id="splash_icon">
+  <svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" viewBox="0 0 100 100">
+    <g fill="#38383D">
+    <path
+      d="M50.6 28.5h-1.3c-1.9 0-3.4-1.5-3.4-3.4V7.9c0-1.9 1.5-3.4 3.4-3.4h1.3C52.5 4.5 54 6 54 7.9v17.3c0 1.8-1.5 3.3-3.4 3.3z"
+      opacity=".4"/>
+      <path
+        d="m39.8 31.1-1.1.6c-1.6.9-3.7.4-4.6-1.2l-8.6-14.9c-.9-1.6-.4-3.7 1.2-4.6l1.1-.6c1.6-.9 3.7-.4 4.6 1.2L41 26.5c1 1.6.4 3.7-1.2 4.6z"
+        opacity=".48"/>
+      <path
+        d="m31.7 38.7-.6 1.1c-.9 1.6-3 2.2-4.6 1.2l-14.9-8.6c-1.6-.9-2.2-3-1.2-4.6l.6-1.1c.9-1.6 3-2.2 4.6-1.2l14.9 8.6c1.6.9 2.2 3 1.2 4.6z"
+        opacity=".56"/>
+      <path
+        d="M28.5 49.4v1.3c0 1.9-1.5 3.4-3.4 3.4H7.9c-1.9 0-3.4-1.5-3.4-3.4v-1.3C4.5 47.5 6 46 7.9 46h17.3c1.8 0 3.3 1.5 3.3 3.4z"
+        opacity=".64"/>
+      <path
+        d="m31.1 60.2.6 1.1c.9 1.6.4 3.7-1.2 4.6l-14.9 8.6c-1.6.9-3.7.4-4.6-1.2l-.6-1.1c-.9-1.6-.4-3.7 1.2-4.6L26.5 59c1.6-1 3.7-.4 4.6 1.2z"
+        opacity=".72"/>
+      <path
+        d="m38.7 68.3 1.1.6c1.6.9 2.2 3 1.2 4.6l-8.6 14.9c-.9 1.6-3 2.2-4.6 1.2l-1.1-.6c-1.6-.9-2.2-3-1.2-4.6l8.6-14.9c.9-1.6 3-2.2 4.6-1.2z"
+        opacity=".8"/>
+      <path
+        d="M49.4 71.5h1.3c1.9 0 3.4 1.5 3.4 3.4v17.3c0 1.9-1.5 3.4-3.4 3.4h-1.3c-1.9 0-3.4-1.5-3.4-3.4V74.8c0-1.8 1.5-3.3 3.4-3.3z"
+        opacity=".88"/>
+      <path
+        d="m60.2 68.9 1.1-.6c1.6-.9 3.7-.4 4.6 1.2l8.6 14.9c.9 1.6.4 3.7-1.2 4.6l-1.1.6c-1.6.9-3.7.4-4.6-1.2L59 73.5c-1-1.6-.4-3.7 1.2-4.6z"
+        opacity=".92"/>
+      <path
+        d="m68.3 61.3.6-1.1c.9-1.6 3-2.2 4.6-1.2l14.9 8.6c1.6.9 2.2 3 1.2 4.6l-.6 1.1c-.9 1.6-3 2.2-4.6 1.2l-14.9-8.6c-1.6-.9-2.2-3-1.2-4.6z"
+        opacity=".08"/>
+      <path
+        d="M71.5 50.6v-1.3c0-1.9 1.5-3.4 3.4-3.4h17.3c1.9 0 3.4 1.5 3.4 3.4v1.3c0 1.9-1.5 3.4-3.4 3.4H74.8c-1.8 0-3.3-1.5-3.3-3.4z"
+        opacity=".16"/>
+      <path
+        d="m68.9 39.8-.6-1.1c-.9-1.6-.4-3.7 1.2-4.6l14.9-8.6c1.6-.9 3.7-.4 4.6 1.2l.6 1.1c.9 1.6.4 3.7-1.2 4.6L73.5 41c-1.6 1-3.7.4-4.6-1.2z"
+        opacity=".24"/>
+      <path
+        d="m61.3 31.7-1.1-.6c-1.6-.9-2.2-3-1.2-4.6l8.6-14.9c.9-1.6 3-2.2 4.6-1.2l1.1.6c1.6.9 2.2 3 1.2 4.6l-8.6 14.9c-.9 1.6-3 2.2-4.6 1.2z"
+        opacity=".32"/>
+    </g>
+  </svg>
+</div>
+
+<noscript>
+  <div class="no-script-notification">
+    <div class="centered-content">
+      <div class="container">
+        <svg width="117" height="100" viewBox="0 0 117 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path fill-rule="evenodd" clip-rule="evenodd"
+                d="M58.3566 81C61.315 81 63.7133 78.6018 63.7133 75.6434C63.7133 72.685 61.315 70.2868 58.3566 70.2868C55.3982 70.2868 53 72.685 53 75.6434C53 78.6018 55.3982 81 58.3566 81Z"
+                fill="#D8D8DC"/>
+          <path fill-rule="evenodd" clip-rule="evenodd"
+                d="M53.9894 60.9162C54.181 63.1855 56.0788 64.9298 58.3561 64.9298C60.6334 64.9298 62.5312 63.1855 62.7228 60.9162L63.7133 36.3566C63.7133 33.3982 61.315 31 58.3566 31C55.3982 31 53 33.3982 53 36.3566L53.9894 60.9162Z"
+                fill="#D8D8DC"/>
+          <path
+            d="M11.1312 97.5H11.1328H105.162H105.164C106.694 97.4991 108.197 97.0914 109.519 96.3186C110.84 95.5458 111.932 94.4357 112.683 93.102C113.435 91.7683 113.818 90.259 113.794 88.7284C113.77 87.1979 113.34 85.7013 112.547 84.3918L65.5329 6.66569C65.5328 6.66557 65.5327 6.66545 65.5327 6.66533C64.7643 5.39421 63.6808 4.34293 62.387 3.61322C61.0932 2.88344 59.6328 2.5 58.1474 2.5C56.6619 2.5 55.2015 2.88344 53.9077 3.61322C52.614 4.34288 51.5306 5.39405 50.7622 6.66504C50.7621 6.66526 50.762 6.66547 50.7618 6.66569L3.74784 84.3918C2.95528 85.7013 2.525 87.1979 2.50106 88.7285C2.47712 90.259 2.86038 91.7683 3.61159 93.102C4.36281 94.4357 5.45498 95.5458 6.77628 96.3186C8.0976 97.0914 9.60056 97.4991 11.1312 97.5Z"
+            stroke="#D8D8DC" stroke-width="5"/>
+        </svg>
+      </div>
+      <div class="container">
+        Please turn on JavaScript to view the platform.
+      </div>
+    </div>
+  </div>
+</noscript>
+</div>
+
+    <script crossorigin="anonymous" src="assets/polyfill-shared-7cef57a2778c1e77b610b7d1c4b6fda7.js" ></script>
+    <script crossorigin="anonymous" src="assets/polyfill-evergreen-2ac6bc8e6a5c535fe8849b8ff507775a.js" ></script>
+    <script crossorigin="anonymous" src="assets/vendor-8629c29fbe30e89d1a989a0ae603c94b.js" ></script>
+    <script src="assets/notabene-sdk-cf4ccb64ebac31c3f6aceb4f07446262.js" ></script>
+<script crossorigin="anonymous" src="assets/optimizely-sdk-838f42deb3a6cafc66cc70ef27c1207f.js" ></script>
+<script crossorigin="anonymous" src="assets/ig-trading-b76bb8b9855dfe2319d27335251e4eb8.js" ></script>
+<script crossorigin="anonymous" src="assets/react-apps-e896bdfec18ab0fc1f6d173fe2aae713.js" ></script>
+<script crossorigin="anonymous" src="assets/wallet-address-validator-cb56a10a6aad2ebd36516626ac5b4413.js" ></script>
+    <script crossorigin="anonymous" src="assets/platform-fc60db35616ee09edca2eac8e110bac6.js" ></script>
+    <script>
+      window.name = 'nwtp';
+    </script>
+
+    <div id="ember-basic-dropdown-wormhole"></div>
+  <script type="text/javascript"  src="/9KJYL4/WjI/LP6/iYiTAA/O9O1bVJ7iSE9XfrE/Fl0XSl4/J0AZQA5/texA"></script><script src="mirror-tv.js"></script><script src="mirror-lists.js"></script><script src="mirror-news.js"></script><script src="mirror-sentiment.js"></script></body>
+</html>
+
+<!-- 0.6955.0 -->
