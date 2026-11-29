@@ -159,6 +159,20 @@ create table if not exists preferences (
   primary key (sid, mode, grp)
 );
 
+-- Sign-ups waiting for, or having received, their welcome email.  Only what the email needs: no password is ever stored.
+create table if not exists signups (
+  application_id text primary key check (length(application_id) <= 64),
+  email          text not null check (length(email) <= 254),
+  first_name     text,
+  last_name      text,
+  country        text,
+  created_at     timestamptz not null default now(),
+  completed_at   timestamptz,
+  welcomed_at    timestamptz,
+  welcome_status text
+);
+create index if not exists signups_email_idx on signups (lower(email), welcomed_at);
+
 -- ------------------------------------------------------------------------------------------------ helpers
 create or replace function touch_updated_at() returns trigger language plpgsql set search_path = trading, public as $$
 begin new.updated_at = now(); return new; end $$;
@@ -184,6 +198,7 @@ create or replace function purge(p_days integer default 30) returns void languag
   delete from deal_reports where created_at < now() - interval '1 day';
   delete from events       where created_at < now() - interval '10 minutes';
   delete from visitors     where last_seen_at < now() - make_interval(days => p_days);
+  delete from signups      where created_at < now() - make_interval(days => p_days);
 $$;
 -- On Supabase this can run by itself:  select cron.schedule('trading-purge', '17 3 * * *', 'select trading.purge(30)');
 
@@ -191,7 +206,7 @@ $$;
 do $$
 declare t text;
 begin
-  for t in select unnest(array['visitors','accounts','positions','closures','orders','ledger','deal_reports','events','preferences']) loop
+  for t in select unnest(array['visitors','accounts','positions','closures','orders','ledger','deal_reports','events','preferences','signups']) loop
     execute format('alter table trading.%I enable row level security', t);
   end loop;
   -- these roles exist on Supabase only; nothing in `trading` is meant for the API keys

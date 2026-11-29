@@ -561,6 +561,38 @@ def _myig_news(handler, path):
     return _send_json(handler, {'articles': arts, 'total': len(arts)})
 
 
+def _public_origin(handler):
+    """the address visitors use (for links in emails): PUBLIC_ORIGIN, else what a proxy forwarded, else the request's own host"""
+    po = os.environ.get('PUBLIC_ORIGIN', '').strip().rstrip('/')
+    if po.startswith(('http://', 'https://')):
+        return po
+    host = (handler.headers.get('X-Forwarded-Host') or handler.headers.get('Host') or 'localhost').split(',')[0].strip()
+    scheme = (handler.headers.get('X-Forwarded-Proto') or 'http').split(',')[0].strip()
+    return '%s://%s' % (scheme, host)
+
+def _signup(handler, method, path):
+    """the onboarding form's application calls: the first step creates an application (its own id, so applications do not share one), the last step
+    ('completed': true) triggers the welcome email (welcome.py).  Everything else about the replies stays as recorded."""
+    m = re.search(r'(?:^|/)productapplicationsgateway/personal/application(?:/([^/?]+))?/?$', path)
+    if not m or method not in ('POST', 'PUT'):
+        return False
+    import uuid, welcome
+    n = int(handler.headers.get('Content-Length') or 0)
+    try:
+        j = json.loads(handler.rfile.read(n) or b'{}') if n else {}
+    except ValueError:
+        j = {}
+    hit = lookup(method, '/productapplicationsgateway/personal/application' + ('/00000000' if method == 'PUT' else ''), '')       # the recorded reply (its id is a placeholder)
+    base = dict(hit[1]) if hit and isinstance(hit[1], dict) else {}
+    if method == 'POST':
+        app_id = uuid.uuid4().hex[:16].upper()
+        welcome.capture(app_id, j)
+    else:
+        app_id = m.group(1) or base.get('applicationId') or ''
+        if isinstance(j, dict) and j.get('completed') is True:
+            welcome.complete(app_id, _public_origin(handler))
+    return _send_json(handler, dict(base, applicationId=app_id))
+
 def _research(handler, method, path):
     """the platform's news endpoints (/research/news/...), served by newssvc.py: headlines for one market (q=MIRR:<epic>) or market-wide"""
     import newssvc
@@ -629,6 +661,8 @@ def _trade(handler, method, path):
             return j if isinstance(j, dict) else {}
         except ValueError:
             return {}
+    if _signup(handler, method, path):
+        return True
     if _research(handler, method, path):
         return True
     if method == 'GET' and re.search(r'/myig-news\.newsarticleswithlinks\.limit_\d+\.json$', path):

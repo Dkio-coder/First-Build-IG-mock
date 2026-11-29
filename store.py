@@ -45,6 +45,7 @@ def book_key(sid, mode):
 _lock = threading.Lock()                               # guards _pending and the wake-up event
 _pending = {}                                          # (sid, mode) -> job (the newest snapshot, every journal entry since the last successful write)
 _pending_prefs = {}                                    # (sid, mode, group) -> settings changed since the last successful write
+_pending_signups = {}                                  # application id -> fields to write (merged until written)
 _miss = {}                                             # (sid, deal reference) -> when a confirmation was last looked up in vain
 _wake = threading.Event()
 _read = {'conn': None, 'lock': threading.Lock()}      # connection for loads and sentiment
@@ -197,6 +198,50 @@ def enqueue_pref(sid, mode, grp, data):
     _wake.set()
 
 
+def signup_put(app_id, email=None, first=None, last=None, country=None, completed=None, welcomed=None, status=None):
+    """queue a write of what is known about a sign-up (only the given fields are changed)"""
+    if not enabled() or not re.match(r'^[A-Za-z0-9_-]{1,64}$', app_id or ''):
+        return
+    with _lock:
+        cur = _pending_signups.setdefault(app_id, {})
+        for k, v in (('email', email), ('first', first), ('last', last), ('country', country), ('completed', completed), ('welcomed', welcomed), ('status', status)):
+            if v is not None:
+                cur[k] = v
+    _wake.set()
+
+
+def signup_get(app_id, timeout=3.0):
+    """a stored sign-up as {'email', 'first', 'last', 'country', 'welcomed'}, or None"""
+    if not enabled() or _state['ok'] is False or not re.match(r'^[A-Za-z0-9_-]{1,64}$', app_id or ''):
+        return None
+    if not _read['lock'].acquire(timeout=timeout):
+        return None
+    try:
+        r = _reader().execute('select email, first_name, last_name, country, welcomed_at is not null from trading.signups where application_id = %s', (app_id,)).fetchone()
+    except Exception:
+        _read['conn'] = None
+        return None
+    finally:
+        _read['lock'].release()
+    return {'email': r[0], 'first': r[1] or '', 'last': r[2] or '', 'country': r[3] or '', 'welcomed': bool(r[4])} if r else None
+
+
+def signup_recent(email, hours=24, timeout=3.0):
+    """was this address welcomed in the last `hours`?  (False when the database cannot be read or is not ready yet: a slow database must not hold up an email)"""
+    if not enabled() or _state['ok'] is False or not _state['ready'].is_set():
+        return False
+    if not _read['lock'].acquire(timeout=timeout):
+        return False
+    try:
+        r = _reader().execute("select exists (select 1 from trading.signups where lower(email) = lower(%s) and welcomed_at > now() - make_interval(hours => %s))", (email, hours)).fetchone()
+    except Exception:
+        _read['conn'] = None
+        return False
+    finally:
+        _read['lock'].release()
+    return bool(r[0])
+
+
 def active_sids():
     """accounts (Demo and Live) that have open positions or working orders: their stops and expiries must keep running after a restart"""
     with _read['lock']:
@@ -331,6 +376,17 @@ def _write(conn, sid, job):
                                  (aid, j['ledger_kind'], j['amount'], j['balance_after'], j.get('deal_id'), _ts(j['at'])))
 
 
+_SQL_SIGNUP = """
+insert into trading.signups (application_id, email, first_name, last_name, country, completed_at, welcomed_at, welcome_status)
+values (%(app)s, coalesce(%(email)s, ''), %(first)s, %(last)s, %(country)s, case when %(completed)s then now() end, case when %(welcomed)s then now() end, %(status)s)
+on conflict (application_id) do update set
+  email = coalesce(nullif(%(email)s, ''), trading.signups.email), first_name = coalesce(%(first)s, trading.signups.first_name),
+  last_name = coalesce(%(last)s, trading.signups.last_name), country = coalesce(%(country)s, trading.signups.country),
+  completed_at = coalesce(case when %(completed)s then now() end, trading.signups.completed_at),
+  welcomed_at = coalesce(case when %(welcomed)s then now() end, trading.signups.welcomed_at),
+  welcome_status = coalesce(%(status)s, trading.signups.welcome_status)
+"""
+
 _SQL_PREF = """
 with v as (insert into trading.visitors (sid) values (%s) on conflict (sid) do update set last_seen_at = now() returning sid)
 insert into trading.preferences (sid, mode, grp, data) select sid, %s, %s, %s from v
@@ -346,10 +402,11 @@ def _writer():
         _wake.wait(timeout=60)
         _wake.clear()
         with _lock:
-            jobs, prefs = dict(_pending), dict(_pending_prefs)
+            jobs, prefs, signups = dict(_pending), dict(_pending_prefs), dict(_pending_signups)
             _pending.clear()
             _pending_prefs.clear()
-        if not jobs and not prefs and time.time() - last_purge < 86400:
+            _pending_signups.clear()
+        if not jobs and not prefs and not signups and time.time() - last_purge < 86400:
             continue
         try:
             if conn is None or conn.closed:
@@ -360,6 +417,10 @@ def _writer():
             for key, data in list(prefs.items()):
                 conn.execute(_SQL_PREF, (key[0], key[1], key[2], Jsonb(data)))
                 del prefs[key]
+            for app_id, f in list(signups.items()):
+                conn.execute(_SQL_SIGNUP, dict(app=app_id, email=f.get('email'), first=f.get('first'), last=f.get('last'), country=f.get('country'),
+                                               completed=bool(f.get('completed')), welcomed=bool(f.get('welcomed')), status=f.get('status')))
+                del signups[app_id]
             if time.time() - last_purge >= 86400:                       # housekeeping once a day: old confirmations, events, visitors not seen for 30 days
                 conn.execute('select trading.purge(30)')
                 last_purge = time.time()
@@ -383,6 +444,8 @@ def _writer():
                         _pending[k] = job
                 for key, data in prefs.items():
                     _pending_prefs[key] = dict(data, **_pending_prefs.get(key, {}))
+                for app_id, f in signups.items():
+                    _pending_signups[app_id] = dict(f, **_pending_signups.get(app_id, {}))
             time.sleep(min(60, 2 ** min(fails, 6)))
             _wake.set()
 

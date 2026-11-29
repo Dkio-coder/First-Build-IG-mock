@@ -19,3 +19,8 @@ site/en/myig/demo/Z6G11D/
 # local Python environment
 .pylibs/
 /dist/
+
+# source images supplied for the welcome email (the prepared copies live in site/_ext/mirror.local/email/); the sample screenshot shows a person's name
+/Screenshot*.png
+/b214293c-*.png
+/rendition-1200*.webp

@@ -16,6 +16,7 @@ Sign in with any credentials, pick the Live or Demo account on the MyIG dashboar
 |---|---|
 | `serve.py`, `mockapi.py` | the server and the mock of IG's data APIs (recorded response shapes with the values blanked: `mock/routes.json`) |
 | `store.py`, `db/schema.sql` | optional PostgreSQL / Supabase storage for the Demo accounts (set `DATABASE_URL`; see `docs/database-design.md`) |
+| `welcome.py` | the welcome email sent when a visitor completes the sign-up form (optional: set `EMAIL_FROM` and `RESEND_API_KEY` or SMTP; see `docs/welcome-email.md`) |
 | `pricesvc.py` | live prices from third-party sources (CoinGecko, Frankfurter / ECB, Twelve Data, Finnhub), not IG's prices |
 | `tradesvc.py` | the Demo account: virtual deals and orders at those prices, one $20,000 book per visitor, kept in memory |
 | `newssvc.py`, `sentimentsvc.py` | market news and client sentiment from public sources |
