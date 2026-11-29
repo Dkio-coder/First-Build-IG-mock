@@ -1383,7 +1383,7 @@
       "volume": "Volume",
       "zero-string": "-"
     },
-    "market-is-not-currently-open-to-trade": "Market is not currently open to trade",
+    "market-is-not-currently-open-to-trade": "Market closed",
     "market-is-only-open-to-call": "This market is currently unavailable to trade online.",
     "market-order": "Market order",
     "max-size": "max: {value}",
@@ -1738,7 +1738,7 @@
       "limit-too-close": "Limit should be greater than zero",
       "limit-too-far": "Limit level is too far from the current market price",
       "limit-wrong-side": "Limit level is on the wrong side of the current market price",
-      "market-not-dealable": "Market is not currently open to trade",
+      "market-not-dealable": "Market closed",
       "order-size-above-zero": "This amount is too small to buy any shares",
       "order-type-not-limit-for-option": "Only limit order allowed for options",
       "quantity-below-filled": "The quantity is less than the currently filled quantity",

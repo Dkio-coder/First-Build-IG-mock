@@ -245,3 +245,14 @@ if 'mirror-news.js' not in _h and os.path.isfile(os.path.join(site, 'web-platfor
 _h = open(_pi, encoding='utf-8').read()
 if 'mirror-sentiment.js' not in _h and os.path.isfile(os.path.join(site, 'web-platform/mirror-sentiment.js')):
     open(_pi, 'w', encoding='utf-8').write(_h.replace('</body>', '<script src="mirror-sentiment.js"></script></body>', 1)); print('mirror-sentiment.js added to platform page')
+
+# ---- trading hours: the visitor's time zone for "market closed ... opens at" messages (see site/web-platform/mirror-hours.js; the rules are in tradinghours.py) ----
+_h = open(_pi, encoding='utf-8').read()
+if 'mirror-hours.js' not in _h and os.path.isfile(os.path.join(site, 'web-platform/mirror-hours.js')):
+    open(_pi, 'w', encoding='utf-8').write(_h.replace('<head>', '<head><script src="mirror-hours.js"></script>', 1)); print('mirror-hours.js added to platform page')
+
+# ---- trading hours: the platform's closed-market notices read simply "Market closed" ----
+for _lf in glob.glob(os.path.join(site, 'web-platform/locales/en-GB-inm-*.txt')):
+    _t = open(_lf, encoding='utf-8').read()
+    if '"Market is not currently open to trade"' in _t:
+        open(_lf, 'w', encoding='utf-8').write(_t.replace('"Market is not currently open to trade"', '"Market closed"')); print('closed-market labels: "Market closed"')

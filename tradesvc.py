@@ -5,7 +5,10 @@ in memory.  Nothing is sent to IG or to any broker.  Every visitor (cookie `mirr
 trying the demo at the same time never see each other's positions.  Restarting the server resets every book.
 
 What is simulated: market deals, stop / limit levels, close (full or partial), edit, margin, profit and loss, account balance.
-What is NOT: spreads beyond the quoted bid/offer, slippage, overnight funding, commissions, guaranteed stops, trailing stops.
+Stops: a Normal stop closes at the market price when the level is reached (so a gap or a fast move can fill it worse than its level), a Guaranteed stop closes
+exactly at its level and costs a premium only if it is triggered, a Trailing stop follows the price in the deal's favour by a step and never moves back.
+Orders: Good till cancelled stays until filled or cancelled, Good till date and Good for day cancel themselves when they run out.
+What is NOT: spreads beyond the quoted bid/offer, overnight funding, commissions.
 """
 import re
 import threading
@@ -14,6 +17,15 @@ import uuid
 from datetime import datetime, timezone
 
 import pricesvc
+import tradinghours
+
+BLOCK_ORDERS_WHEN_CLOSED = True      # a working order is a new deal too: not accepted while the market is closed (set False to let orders wait for the open)
+
+
+def _closed(epic, tz=None):
+    """'Market closed ...' when the market is outside its trading days/hours (time zones and holidays included), else None"""
+    st = tradinghours.status(epic)
+    return None if st['open'] else tradinghours.closed_message(st, tz)
 
 START_BALANCE = 20000.0
 FILL_WAIT = 8.0                       # seconds to wait for a price when the cache is cold (the first request after a restart can be slow)
@@ -23,6 +35,20 @@ BOOKS = {}                            # visitor id -> book
 
 # rough margin factors (share of the notional value that is held as margin), by kind of market
 MARGIN = {'fx': 1 / 30.0, 'crypto': 0.5, 'shares': 0.2, 'commodity': 0.05, 'other': 0.1}
+
+
+def _sweeper():
+    """stops, trailing stops, limits, order fills and order expiry are checked every few seconds, whether or not a browser is open"""
+    while True:
+        time.sleep(3)
+        try:
+            for sid in list(BOOKS):
+                sweep(sid)
+        except Exception:
+            pass
+
+
+threading.Thread(target=_sweeper, daemon=True).start()
 
 
 def book(sid):
@@ -138,23 +164,30 @@ def sentiment(epic):
 
 
 # ----------------------------------------------------------------------------------------------- stream events
+def _pts(p, key):
+    return round(p[key] / p['point'], 4) if p.get(key) and p.get('point') else None
+
+
 def _opu(p):
     """body of the platform's open-position stream message (what the platform builds a Position from)"""
     return {'epic': {'lotSize': 1, 'scalingFactor': p['contractSize'], 'displayName': p['name']},
             'openPosition': {'epic': p['epic'], 'dealId': p['dealId'], 'dealSize': p['size'], 'direction': p['direction'], 'openLevel': p['level'],
                              'epicOpenLevel': p['level'], 'createdUTCDate': _iso(p['created']), 'formattedLimitLevel': p['limitLevel'],
                              'formattedStopLevel': p['stopLevel'], 'limitLevel': p['limitLevel'], 'stopLevel': p['stopLevel'],
+                             'trailingStopDistance': _pts(p, 'trailDist'), 'trailingStep': _pts(p, 'trailStep'),
                              'currencyCodeISO': CCY, 'currencySymbol': '$', 'channel': 'WTP', 'period': '-', 'displayPeriod': '-',
-                             'priceType': 'ABSOLUTE', 'stopType': 'NON_GUARANTEED', 'isDMA': False, 'displayName': p['name']}}
+                             'priceType': 'ABSOLUTE', 'stopType': p.get('stopType') or 'NON_GUARANTEED', 'isDMA': False, 'displayName': p['name']}}
 
 
 def _wou(o):
     """body of the platform's working-order stream message"""
     return {'epic': {'displayName': o['name']},
             'workingOrder': {'epic': o['epic'], 'dealId': o['dealId'], 'size': o['size'], 'direction': o['direction'], 'level': o['level'],
-                             'requestType': {'LIMIT': '2', 'STOP': '3'}.get(o['type'], '2'),        # the platform's label key is order-type-<code>: 2 = Limit, 3 = Stop 'createdUTCDate': _iso(o['created']), 'contingentLimit': o.get('limitDistance'),
-                             'contingentStop': o.get('stopDistance'), 'stopType': 'NON_GUARANTEED', 'workingIndicator': 'WORKING', 'currencyCodeISO': CCY,
-                             'currency': '$', 'goodTill': 'GTC', 'relationships': [], 'isDMA': False, 'displayName': o['name']}}
+                             # the platform's label key is order-type-<code>: 2 = Limit, 3 = Stop
+                             'requestType': {'LIMIT': '2', 'STOP': '3'}.get(o['type'], '2'), 'createdUTCDate': _iso(o['created']), 'contingentLimit': o.get('limitDistance'),
+                             'contingentStop': o.get('stopDistance'), 'stopType': o.get('stopType') or 'NON_GUARANTEED', 'workingIndicator': 'WORKING', 'currencyCodeISO': CCY,
+                             'trailingStopDistance': _pts(o, 'trailDist'), 'trailingStopIncrement': _pts(o, 'trailStep'),
+                             'currency': '$', 'goodTill': _good_till(o), 'goodTillUTCMillis': o.get('expires'), 'relationships': [], 'isDMA': False, 'displayName': o['name']}}
 
 
 def _event(b, kind, p, ch='OP'):
@@ -204,7 +237,129 @@ def _level(value):
         return None
 
 
-def open_position(sid, req, details):
+GSL_PREMIUM = 0.001                   # premium of a Guaranteed stop, as a share of the position's value at the stop level; charged only when the stop is triggered
+
+
+def _point(epic, quote_ccy, details):
+    """price units in one 'point' (what the ticket's 'pts away' fields are counted in): 1/scalingFactor as the ticket reads it, else 0.0001 for FX (0.01 for JPY), else 1"""
+    snap = (details or {}).get('marketSnapshotData') or {}
+    try:
+        sf = float(snap.get('scalingFactor') or 1)
+    except (TypeError, ValueError):
+        sf = 1.0
+    if sf > 1:
+        return 1.0 / sf
+    if _kind(epic) == 'fx':
+        return 0.01 if quote_ccy == 'JPY' else 0.0001
+    return 1.0
+
+
+def _rule(details, key):
+    try:
+        return float(((details or {}).get('dealingRulesData') or {}).get(key, {}).get('value'))
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
+def _stop_terms(req, level, sign, point, details, close=None):
+    """the stop of a deal / order / edit: -> (stop level, stop type, trailing distance, trailing step, error message).
+    Normal: a level.  Guaranteed: a level at least the market's minimum guaranteed distance away.  Trailing: a distance and a step."""
+    guaranteed, trailing = bool(req.get('guaranteedStop')), bool(req.get('trailingStop'))
+    if guaranteed and trailing:
+        return None, None, None, None, 'A stop cannot be both guaranteed and trailing.'
+    stop, sd = _level(req.get('stopLevel')), _level(req.get('stopDistance'))
+    if stop is None and sd:
+        stop = level - sign * sd * point
+    if stop is None:
+        if guaranteed:
+            return None, None, None, None, 'A guaranteed stop needs a stop level or distance.'
+        if trailing:
+            return None, None, None, None, 'A trailing stop needs a stop distance.'
+        return None, 'NON_GUARANTEED', None, None, None
+    if guaranteed:
+        if ((details or {}).get('dealingRulesData') or {}).get('guaranteedStopsAllowed') is False:
+            return None, None, None, None, 'Guaranteed stops are not available on this market.'
+        mn = _rule(details, 'minControlledRiskStopDistance')
+        if mn and abs(level - stop) / point < mn - 1e-9:
+            return None, None, None, None, 'A guaranteed stop must be at least %g points from the current market price.' % mn
+        return stop, 'GUARANTEED', None, None, None
+    if trailing:
+        step = _level(req.get('trailingStopIncrement'))
+        if not step or step <= 0:
+            return None, None, None, None, 'Enter a trailing step.'
+        mn = _rule(details, 'minStepDistance')
+        if mn and step < mn - 1e-9:
+            return None, None, None, None, 'Enter a trailing step of at least %g points.' % mn
+        dist = _level(req.get('trailingStopDistance'))
+        dist = dist * point if dist else abs((close if close is not None else level) - stop)
+        return stop, 'TRAILING', dist, step * point, None
+    return stop, 'NON_GUARANTEED', None, None, None
+
+
+def _trail(b, p, px):
+    """move a trailing stop after the price: it follows by whole steps once the price is a distance plus a step ahead of it, and never moves back"""
+    if p.get('stopType') != 'TRAILING' or p.get('stopLevel') is None or not p.get('trailStep'):
+        return False
+    sign = 1 if p['direction'] == 'BUY' else -1
+    gain = sign * (px - p['stopLevel']) - p['trailDist']
+    n = int(gain / p['trailStep'] + 1e-9) if gain > 0 else 0
+    if n < 1:
+        return False
+    p['stopLevel'] = round(p['stopLevel'] + sign * n * p['trailStep'], 6)
+    _event(b, 'Delete', p); _event(b, 'Add', p)                       # the platform replaces the position with the updated one
+    return True
+
+
+def _premium_usd(p):
+    return abs(p['stopLevel'] * p['size'] * p['contractSize'] * _usd_per(p['quoteCcy'])) * GSL_PREMIUM
+
+
+def _parse_ts(v):
+    """an order's 'good till date' -> epoch milliseconds (the ticket sends milliseconds; ISO and DD/MM/YY HH:mm are accepted too)"""
+    if v in (None, '', 0):
+        return None
+    try:
+        n = float(v)
+        return int(n * 1000) if n < 1e11 else int(n)
+    except (TypeError, ValueError):
+        pass
+    t = str(v).strip()
+    for fmt in ('%d/%m/%y %H:%M', '%Y-%m-%dT%H:%M:%S.%fZ', '%Y-%m-%dT%H:%M:%SZ', '%Y-%m-%dT%H:%M:%S%z', '%Y-%m-%d %H:%M'):
+        try:
+            d = datetime.strptime(t, fmt)
+            return int((d if d.tzinfo else d.replace(tzinfo=timezone.utc)).timestamp() * 1000)
+        except ValueError:
+            continue
+    return None
+
+
+def _expiry(req, epic):
+    """-> (time in force, expiry in ms or None, error): Good till cancelled / Good till date / Good for day (until the market's next close, or midnight UTC)"""
+    tif = str(req.get('timeInForce') or '').upper()
+    ts = _parse_ts(req.get('goodTillDate'))
+    now = int(time.time() * 1000)
+    if tif == 'GOOD_TILL_DATE' or (ts and tif not in ('GOOD_TILL_CANCELLED', 'GOOD_FOR_DAY')):
+        if not ts:
+            return None, None, 'Choose an expiry date and time for a good-till-date order.'
+        if ts <= now:
+            return None, None, 'The expiry date must be in the future.'
+        return 'GOOD_TILL_DATE', ts, None
+    if tif == 'GOOD_FOR_DAY':
+        nc = tradinghours.status(epic).get('next_close')
+        end = int(nc.timestamp() * 1000) if nc else None
+        midnight = (int(now // 86400000) + 1) * 86400000
+        return 'GOOD_FOR_DAY', min(end, midnight) if end else midnight, None
+    return 'GOOD_TILL_CANCELLED', None, None
+
+
+def _good_till(o):
+    """the order's 'goodTill' as the platform reads it: GTC, or DD/MM/YY HH:mm (UTC)"""
+    if not o.get('expires'):
+        return 'GTC'
+    return datetime.fromtimestamp(o['expires'] / 1000.0, tz=timezone.utc).strftime('%d/%m/%y %H:%M')
+
+
+def open_position(sid, req, details, tz=None):
     """req = the ticket's POST body.  Returns the deal reference; the confirmation is read back through report()."""
     ref = req.get('dealReference') or ('V%s' % uuid.uuid4().hex[:15].upper())
     epic = req.get('epic') or ''
@@ -217,26 +372,32 @@ def open_position(sid, req, details):
         reject(sid, ref, 'The deal size must be greater than zero.')
         return ref
     if str(req.get('orderType', 'MARKET')).upper() not in ('MARKET', ''):
-        return place_order(sid, req, details)
+        return place_order(sid, req, details, tz)
+    closed = _closed(epic, tz)
+    if closed:
+        reject(sid, ref, closed)
+        return ref
     q = _quote(epic)
     if not q:
         reject(sid, ref, 'No price is available for this market on the Demo account right now.')
         return ref
     level = q[1] if direction == 'BUY' else q[0]                  # a BUY opens at the offer, a SELL at the bid
     contract, quote_ccy, name = _spec(epic, details)
-    stop, limit = _level(req.get('stopLevel')), _level(req.get('limitLevel'))
-    point = 10 ** -(4 if quote_ccy not in ('JPY',) and _kind(epic) == 'fx' else 2)
-    sd, ld = _level(req.get('stopDistance')), _level(req.get('limitDistance'))
+    point = _point(epic, quote_ccy, details)
+    ld = _level(req.get('limitDistance'))
     sign = 1 if direction == 'BUY' else -1
-    if stop is None and sd:
-        stop = level - sign * sd * point
+    stop, stop_type, trail_dist, trail_step, err = _stop_terms(req, level, sign, point, details)
+    if err:
+        reject(sid, ref, err)
+        return ref
+    limit = _level(req.get('limitLevel'))
     if limit is None and ld:
         limit = level + sign * ld * point
     with _lock:
         b = book(sid)
         p = {'dealId': 'DIMIRR%05d' % (b['seq'] + 1), 'epic': epic, 'name': name, 'direction': direction, 'size': size, 'level': level,
              'stopLevel': stop, 'limitLevel': limit, 'created': int(time.time() * 1000), 'contractSize': contract, 'quoteCcy': quote_ccy,
-             'kind': _kind(epic)}
+             'kind': _kind(epic), 'point': point, 'stopType': stop_type, 'trailDist': trail_dist, 'trailStep': trail_step}
         need = _margin_usd(p)
         used = sum(_margin_usd(x) for x in b['positions'])
         equity = b['cash'] + sum(_pnl_usd(x, _close_price(x)) for x in b['positions'])
@@ -251,7 +412,7 @@ def open_position(sid, req, details):
     return ref
 
 
-def close_position(sid, req):
+def close_position(sid, req, tz=None):
     ref = req.get('dealReference') or ('V%s' % uuid.uuid4().hex[:15].upper())
     deal_id = req.get('dealId') or ((req.get('position') or {}).get('dealId'))
     with _lock:
@@ -259,6 +420,10 @@ def close_position(sid, req):
         p = next((x for x in b['positions'] if x['dealId'] == deal_id), None)
         if not p:
             _report(b, ref, 'REJECTED', rejection='This position is no longer open.')
+            return ref
+        closed = _closed(p['epic'], tz)
+        if closed:                                                       # a position cannot be closed while its market is closed
+            _report(b, ref, 'REJECTED', rejection=closed)
             return ref
         try:
             size = float(req.get('size')) if req.get('size') else p['size']
@@ -278,7 +443,7 @@ def close_position(sid, req):
     return ref
 
 
-def edit_position(sid, deal_id, req):
+def edit_position(sid, deal_id, req, details=None):
     ref = req.get('dealReference') or ('V%s' % uuid.uuid4().hex[:15].upper())
     with _lock:
         b = book(sid)
@@ -286,34 +451,89 @@ def edit_position(sid, deal_id, req):
         if not p:
             _report(b, ref, 'REJECTED', rejection='This position is no longer open.')
             return ref
-        for k in ('stopLevel', 'limitLevel'):
-            if k in req:
-                p[k] = _level(req.get(k))
+        if 'limitLevel' in req:
+            p['limitLevel'] = _level(req.get('limitLevel'))
+        if 'stopLevel' in req or 'guaranteedStop' in req or 'trailingStop' in req:
+            new_stop = _level(req.get('stopLevel')) if 'stopLevel' in req else p['stopLevel']
+            if p.get('stopType') == 'GUARANTEED' and (new_stop is None or req.get('trailingStop')):
+                _report(b, ref, 'REJECTED', rejection='Guaranteed stops cannot be removed.')
+                return ref
+            guaranteed = bool(req.get('guaranteedStop')) or (p.get('stopType') == 'GUARANTEED' and 'guaranteedStop' not in req)
+            trailing = bool(req.get('trailingStop')) or (p.get('stopType') == 'TRAILING' and 'trailingStop' not in req)
+            unchanged = new_stop == p['stopLevel'] and (p.get('stopType') or 'NON_GUARANTEED') == ('GUARANTEED' if guaranteed else 'TRAILING' if trailing else 'NON_GUARANTEED')
+            if unchanged:
+                pass                                                         # only the limit (or nothing) was edited: the stop keeps its level, type, distance and step
+            elif new_stop is None:
+                p['stopLevel'], p['stopType'], p['trailDist'], p['trailStep'] = None, 'NON_GUARANTEED', None, None
+            else:
+                sign = 1 if p['direction'] == 'BUY' else -1
+                # a trailing stop keeps its distance and step unless the edit sends new ones; the distance is measured from the current price
+                r2 = dict(req, stopLevel=new_stop, guaranteedStop=guaranteed, trailingStop=trailing, stopDistance=None)
+                if trailing and not r2.get('trailingStopIncrement') and p.get('trailStep'):
+                    r2['trailingStopIncrement'] = p['trailStep'] / p['point']
+                if trailing and not r2.get('trailingStopDistance') and p.get('trailDist'):
+                    r2['trailingStopDistance'] = p['trailDist'] / p['point']
+                st, ty, td, ts_, err = _stop_terms(r2, _close_price(p), sign, p['point'], details, close=_close_price(p))
+                if err:
+                    _report(b, ref, 'REJECTED', rejection=err)
+                    return ref
+                p['stopLevel'], p['stopType'], p['trailDist'], p['trailStep'] = st, ty, td, ts_
         _event(b, 'Delete', p); _event(b, 'Add', p)                   # the platform replaces the position with the edited one
         _report(b, ref, 'OPEN', p['direction'], p['size'], p['level'], deal_id=deal_id)
     return ref
 
 
-def place_order(sid, req, details):
+def place_order(sid, req, details, tz=None):
     """working orders are accepted and listed; they are filled when the price reaches the level (see sweep)"""
     ref = req.get('dealReference') or ('V%s' % uuid.uuid4().hex[:15].upper())
     epic = req.get('epic') or ''
+    closed = _closed(epic, tz) if BLOCK_ORDERS_WHEN_CLOSED else None
+    if closed:
+        reject(sid, ref, closed)
+        return ref
     contract, quote_ccy, name = _spec(epic, details)
+    tif, expires, err = _expiry(req, epic)
+    if err:
+        reject(sid, ref, err)
+        return ref
     with _lock:
         b = book(sid)
         b['seq'] += 1
         o = {'dealId': 'DOMIRR%05d' % b['seq'], 'epic': epic, 'name': name, 'direction': 'SELL' if str(req.get('direction')).upper() == 'SELL' else 'BUY',
-             'size': _level(req.get('size')) or 0, 'level': _level(req.get('level')), 'stopLevel': _level(req.get('stopLevel')),
+             'size': _level(req.get('size')) or 0, 'level': _level(req.get('level')), 'stopLevel': None,
              'limitLevel': _level(req.get('limitLevel')), 'type': str(req.get('type') or req.get('orderType') or 'LIMIT').upper(), 'created': int(time.time() * 1000),
-             'contractSize': contract, 'quoteCcy': quote_ccy, 'kind': _kind(epic), 'ref': ref}
+             'contractSize': contract, 'quoteCcy': quote_ccy, 'kind': _kind(epic), 'ref': ref, 'tif': tif, 'expires': expires}
         if not o['size'] or o['level'] is None:
             _report(b, ref, 'REJECTED', rejection='An order needs a size and a level.')
             return ref
+        o['point'] = _point(epic, quote_ccy, details)
         o['stopDistance'], o['limitDistance'] = _level(req.get('stopDistance')), _level(req.get('limitDistance'))
+        sign = 1 if o['direction'] == 'BUY' else -1
+        o['stopLevel'], o['stopType'], o['trailDist'], o['trailStep'], err = _stop_terms(req, o['level'], sign, o['point'], details)
+        if err:
+            _report(b, ref, 'REJECTED', rejection=err)
+            return ref
+        if o['limitLevel'] is None and o['limitDistance']:
+            o['limitLevel'] = o['level'] + sign * o['limitDistance'] * o['point']
         b['orders'].append(o)
         _event(b, 'Add', o, 'WO')
         _report(b, ref, 'ACKNOWLEDGED', o['direction'], o['size'], o['level'], order_type=o['type'], deal_id=o['dealId'])
     return ref
+
+
+def validate(req, details, working_order):
+    """the stop and expiry rules of a deal / order, without opening anything (the Live account only validates): -> an error message or None"""
+    epic = req.get('epic') or ''
+    buy = str(req.get('direction')).upper() != 'SELL'
+    q = _quote(epic, wait=False)
+    level = _level(req.get('level')) if working_order else ((q[1] if buy else q[0]) if q else None)
+    if level is None:
+        return None
+    _, quote_ccy, _ = _spec(epic, details)
+    err = _stop_terms(req, level, 1 if buy else -1, _point(epic, quote_ccy, details), details)[4]
+    if err or not working_order:
+        return err
+    return _expiry(req, epic)[2]
 
 
 def cancel_order(sid, deal_id):
@@ -325,22 +545,73 @@ def cancel_order(sid, deal_id):
             _event(b, 'Delete', o, 'WO')
 
 
+def edit_order(sid, deal_id, req, details=None):
+    """change a working order in place: level, stop / limit, stop type, expiry"""
+    ref = req.get('dealReference') or ('V%s' % uuid.uuid4().hex[:15].upper())
+    with _lock:
+        b = book(sid)
+        o = next((x for x in b['orders'] if x['dealId'] == deal_id), None)
+        if not o:
+            _report(b, ref, 'REJECTED', rejection='This order is no longer working.')
+            return ref
+        n = dict(o)
+        if _level(req.get('level')) is not None:
+            n['level'] = _level(req.get('level'))
+        tif, expires, err = _expiry(req, o['epic'])
+        if err:
+            _report(b, ref, 'REJECTED', rejection=err)
+            return ref
+        n['tif'], n['expires'] = tif, expires
+        sign = 1 if n['direction'] == 'BUY' else -1
+        r2 = dict(req)
+        if 'stopLevel' not in r2 and not r2.get('stopDistance') and o.get('stopLevel') is not None:
+            r2['stopLevel'] = o['stopLevel'] + (n['level'] - o['level'])
+        n['stopLevel'], n['stopType'], n['trailDist'], n['trailStep'], err = _stop_terms(r2, n['level'], sign, n['point'], details)
+        if err:
+            _report(b, ref, 'REJECTED', rejection=err)
+            return ref
+        n['stopDistance'], n['limitDistance'] = _level(req.get('stopDistance')), _level(req.get('limitDistance'))
+        n['limitLevel'] = (n['level'] + sign * n['limitDistance'] * n['point']) if n['limitDistance'] else (o['limitLevel'] + (n['level'] - o['level']) if o['limitLevel'] is not None and 'limitDistance' not in req else None)
+        n['type'] = str(req.get('type') or o['type']).upper()
+        o.update(n)
+        _event(b, 'Delete', o, 'WO'); _event(b, 'Add', o, 'WO')
+        _report(b, ref, 'ACKNOWLEDGED', o['direction'], o['size'], o['level'], order_type=o['type'], deal_id=o['dealId'])
+    return ref
+
+
 def sweep(sid):
     """close positions whose stop / limit was reached, and fill working orders whose level was reached (checked whenever the book is read)"""
     with _lock:
         b = book(sid)
         for p in list(b['positions']):
+            if not tradinghours.status(p['epic'])['open']:               # stops and limits wait for the market to open
+                continue
             q = _quote(p['epic'], wait=False)
             if not q:
                 continue
             px = q[0] if p['direction'] == 'BUY' else q[1]
-            hit_stop = p['stopLevel'] is not None and ((p['direction'] == 'BUY' and px <= p['stopLevel']) or (p['direction'] == 'SELL' and px >= p['stopLevel']))
-            hit_lim = p['limitLevel'] is not None and ((p['direction'] == 'BUY' and px >= p['limitLevel']) or (p['direction'] == 'SELL' and px <= p['limitLevel']))
+            _trail(b, p, px)
+            buy = p['direction'] == 'BUY'
+            hit_stop = p['stopLevel'] is not None and ((buy and px <= p['stopLevel']) or (not buy and px >= p['stopLevel']))
+            hit_lim = p['limitLevel'] is not None and ((buy and px >= p['limitLevel']) or (not buy and px <= p['limitLevel']))
+            if hit_stop:
+                if p.get('stopType') == 'GUARANTEED':                           # a guaranteed stop closes exactly at its level, for a premium
+                    b['cash'] += _pnl_usd(p, p['stopLevel']) - _premium_usd(p)
+                else:                                                           # a normal or trailing stop closes at the market: a gap or a fast move fills it past the level
+                    b['cash'] += _pnl_usd(p, px)
+            elif hit_lim:                                                       # a limit closes at its level, or better if the price has jumped past it
+                b['cash'] += _pnl_usd(p, max(px, p['limitLevel']) if buy else min(px, p['limitLevel']))
             if hit_stop or hit_lim:
-                b['cash'] += _pnl_usd(p, p['stopLevel'] if hit_stop else p['limitLevel'])
                 b['positions'].remove(p)
                 _event(b, 'Delete', p)
+        now_ms = int(time.time() * 1000)
         for o in list(b['orders']):
+            if o.get('expires') and now_ms >= o['expires']:                 # Good till date / Good for day ran out: the order cancels itself
+                b['orders'].remove(o)
+                _event(b, 'Delete', o, 'WO')
+        for o in list(b['orders']):
+            if not tradinghours.status(o['epic'])['open']:
+                continue
             q = _quote(o['epic'], wait=False)
             if not q:
                 continue
@@ -350,7 +621,7 @@ def sweep(sid):
                 b['orders'].remove(o)
                 _event(b, 'Delete', o, 'WO')
                 b['seq'] += 1
-                np_ = dict(o, dealId='DIMIRR%05d' % b['seq'], level=o['level'])
+                np_ = dict(o, dealId='DIMIRR%05d' % b['seq'], level=o['level'], created=int(time.time() * 1000))
                 b['positions'].append(np_)
                 _log_trade(b, np_)
                 _event(b, 'Add', np_)
@@ -398,7 +669,8 @@ def positions_view(sid, details_for):
                   'currencyCodeISO': CCY, 'currencySymbol': '$', 'createdDate': _iso(p['created']), 'channel': 'WTP', 'dealId': p['dealId'],
                   'dealSize': p['size'], 'direction': p['direction'], 'displayPeriod': '-', 'period': '-', 'epicOpenLevel': p['level'],
                   'isDMA': False, 'limitLevel': p['limitLevel'], 'openLevel': p['level'], 'priceType': 'ABSOLUTE', 'stopLevel': p['stopLevel'],
-                  'stopType': 'NON_GUARANTEED', 'knockoutLevel': None, 'displayName': p['name']}
+                  'stopType': p.get('stopType') or 'NON_GUARANTEED', 'trailingStopDistance': _pts(p, 'trailDist'), 'trailingStep': _pts(p, 'trailStep'),
+                  'knockoutLevel': None, 'displayName': p['name']}
             out.append({'openPosition': {'openPositionData': od}, 'marketDetails': d})
     return out
 

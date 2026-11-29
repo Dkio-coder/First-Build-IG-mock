@@ -22,7 +22,7 @@ Sign in with any credentials, pick the Live or Demo account on the MyIG dashboar
 | `site/` | the static copy of the site, the platform and their assets |
 
 Live data comes from third parties under their own terms (CoinGecko, Frankfurter, Twelve Data, Finnhub, TradingView widgets, public RSS feeds); check them before wider use.
-The Demo account is a simulation: no slippage, funding, commissions, guaranteed or trailing stops.
+The Demo account is a simulation (`tradesvc.py`). Simulated: market deals, working orders (limit / stop), stops (normal, guaranteed, trailing), limits, expiry (good till cancelled / date / day), margin, profit and loss, trading days and hours (`tradinghours.py`). A normal or trailing stop closes at the market price when its level is reached (so it can slip past the level), a guaranteed stop closes exactly at its level and costs a small premium only if triggered. Not simulated: overnight funding, commissions, spreads beyond the quoted bid / offer.
 
 ## Not in the repository
 `.env` (API keys) and the HAR recordings the copy was extracted from (they contain session data). Rebuild with `tools/extract*.py` from your own recordings.

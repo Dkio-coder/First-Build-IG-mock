@@ -33,7 +33,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         p=self.path.split('?')[0].split('#')[0]
         fs=self.translate_path(p)
         if os.path.isdir(fs):
-            if not p.endswith('/'): return super().send_head()
+            if not p.endswith('/') and not p.startswith('/en/myig/'): return super().send_head()      # MyIG pages are app routes: no redirect to '.../' (its router does not match that)
             fs=os.path.join(fs,'index.html')
         if fs.endswith('.html') and os.path.isfile(fs) and not p.startswith(NO_BADGE):
             data=open(fs,'rb').read()

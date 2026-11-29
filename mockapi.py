@@ -165,6 +165,7 @@ SESSION_FIELDS = {'authenticationStatus': 'AUTHENTICATED', 'clientLocale': 'en_G
                   'swapBand': 1}      # placeholder: the price-column list is built from SWAP_<band>_LONG/SHORT; 0 leaves it empty
 
 import threading
+import tradinghours
 _CTX = threading.local()                  # per-request: which account the visitor opened ('live' or 'demo', from the mirror_mode cookie)
 def _mode():
     return getattr(_CTX, 'mode', 'live')
@@ -203,6 +204,20 @@ def _session_overrides(path, body):
 # Placeholder MyIG account so the account sections draw (structure from the HAR, hand-written values, no real data)
 PENDING = False  # True = the Live account shows as 'pending' and MyIG refuses to open the platform for it (as in the first recorded dashboard); False lets Live open
 
+# the MyIG top navigation (Dashboard / Live accounts / Demo accounts / Settings) is built from these client functionalities, as in the recording
+MAIN_NAV = [{'key': k, 'active': True, 'config': {'translationLabel': 'TopNav.' + n, 'url': '/' + n if n != 'live' else '/live'}}
+            for k, n in (('main-nav-dashboard', 'dashboard'), ('main-nav-live', 'live'), ('main-nav-demo', 'demo'), ('main-nav-settings', 'settings'))]
+# the rest of what the recorded client had switched on: it decides which Settings pages exist (the first one is where 'Settings' leads) ...
+MAIN_NAV += [{'key': k, 'active': True, 'config': c} for k, c in (
+    ('add-accounts', {}), ('api-keys', {}), ('client-credentials', {}), ('data-feeds', {}), ('login-activity', {}), ('marketing-communication', {}),
+    ('notifications', {}), ('personal-details', {}), ('pro-real-time', {}), ('two-factor', {'phaseTwoMfa': True, 'mfaEnabled': True}))]
+# ... and what each account had: the left-hand menu of the Live / Demo account pages (Overview, Payments, History, Statements ...)
+_RB = {'destination': {'viewId': 'roadblocks'}}
+ACCOUNT_FUNCS = [{'key': k, 'active': True, 'config': c} for k, c in (
+    ('account-overview', {}), ('corporate-actions', {'tabActive': True, 'tabUpcoming': True, 'tabExpired': True}), ('verify-documents', {}), ('history', {}),
+    ('statements', {'JTM': False}), ('payments-card-list', _RB), ('payments-cash-in-transit', _RB), ('payments-currency-conversion', _RB),
+    ('payments-deposit', _RB), ('payments-verification', _RB), ('payments-withdraw', _RB))]
+
 def _account_details(path, body):
     if not path.endswith('/myig/api/client-account/details') or not isinstance(body, dict):
         return body
@@ -214,8 +229,8 @@ def _account_details(path, body):
     dash = path.startswith('/_ext/') or '/en/myig/' in getattr(_CTX, 'referer', '')       # MyIG wants the recorded account typing (IGCFD / 'P')
     live = dict(acc, accountId=a['id'], accountName=a['name'], applicationType='P' if dash else 'ig', currencyIsoCode=a['ccy'], currencySymbol=a['sym'],
                 pending=PENDING if m == 'live' else False, disabled=False, preferred=True, siteType='CFD', productCode='IGCFD' if dash else 'CFD', websiteId='inm', managingOffice='UK',
-                dealingPlatforms=['WTP'] if dash else ['nwtp'])
-    c = dict(c, accounts=[live], liveClient=(m == 'live'), totalBalance=(DEMO_BALANCE if m == 'demo' else 0), totalPnL=0, defaultAccountCurrencySymbol=a['sym'], locale='en_GB', preferredOrFirstAccountId=a['id'], tradingStatusType='REGULAR', firstName='')
+                dealingPlatforms=['WTP'] if dash else ['nwtp'], functionalities=ACCOUNT_FUNCS)
+    c = dict(c, accounts=[live], functionalities=MAIN_NAV, liveClient=(m == 'live'), totalBalance=(DEMO_BALANCE if m == 'demo' else 0), totalPnL=0, defaultAccountCurrencySymbol=a['sym'], locale='en_GB', preferredOrFirstAccountId=a['id'], tradingStatusType='REGULAR', firstName='')
     return dict(body, client=c, selectedAccountId=a['id'], lightStreamerConfig={'balances': ['acEquityNow', 'acProfitLoss', 'acProfitLossCR', 'acProfitLossNCR', 'acAvailableCash', 'acDeposit', 'acDepositCR', 'acDepositNCR', 'acDepositUsedPct', 'acEquityStatusBar']})
 
 def _price_items(handler, method):
@@ -297,7 +312,35 @@ def _dash_markets(body):
     tpl = body[0] if body and isinstance(body[0], dict) else {}
     return [dict(tpl, epic=e, instrumentName=n, instrumentType=t, otcTradeable=True, editable=False, scalingFactor=1, decimalPlacesFactor=d) for e, n, t, d in DASH_MARKETS]
 
+def _hours_status(epic):
+    """(raw status for details, numeric status for lists) from the market's trading days and hours; None when the market has no schedule"""
+    if not epic:
+        return None
+    st = tradinghours.status(epic)
+    if st['schedule'] is None:
+        return None
+    return ('DEAL', '2') if st['open'] else ('CLOSED', '0')
+
+def _with_status(item, numeric):
+    snap = item.get('marketSnapshotData')
+    e = _epic_of(item)
+    hs = _hours_status(e)
+    if hs is None or not isinstance(snap, dict):
+        return item
+    v = hs[1] if numeric else hs[0]
+    return dict(item, marketSnapshotData=dict(snap, marketStatus=v, controlledMarketStatus=v))
+
 def _demo_hide(path, body):
+    _cs = re.search(r'/clientsecurity/accounts/([^/?]+)$', path)
+    if _cs and isinstance(body, dict):                                      # which account the MyIG pages are about (as recorded: company, currency, form list)
+        _m = 'demo' if _cs.group(1) == ACCOUNTS['demo']['id'] else 'live'
+        body = dict(body, accountId=_cs.group(1), clientId='MIRROR', companyId='igintl', currency=ACCOUNTS[_m]['ccy'], locale='en_GB', timezoneOffset=0, formDetails=[])
+    if path.endswith('/markets/details') and isinstance(body, dict):
+        body = _with_status(body, False)
+    elif path.endswith('/findergateway/v2/instruments') and isinstance(body, dict) and isinstance((body.get('results') or {}).get('instruments'), list):
+        body = dict(body, results=dict(body['results'], instruments=[_with_status(i, True) for i in body['results']['instruments']]))
+    elif isinstance(body, list) and re.search(r'/markets/watchlists/[^/]+/?$', path):
+        body = [_with_status(m, True) if isinstance(m, dict) else m for m in body]
     if path.endswith('/markets/details') and isinstance(body, dict) and isinstance(body.get('instrumentData'), dict) and body['instrumentData'].get('epic'):
         # the News tab asks for news by this code; markets without their own recorded details inherited Bitcoin's, so every market gets a code that names it
         _e = body['instrumentData']['epic']
@@ -458,6 +501,32 @@ def _sentiment(handler, method, path):
 def _news_json(it):
     return {'id': it['id'], 'headline': it['title'], 'timeUpdated': int(it['ts'] * 1000), 'source': it['source'], 'url': it['url']}
 
+def _myig_news(handler, path):
+    """the MyIG dashboard's 'News & analysis' panel: current market headlines from newssvc.py (public RSS feeds), spread over sources.
+    Only headline, source, time and link are held, so the article popup shows a short note and a link to the publisher."""
+    import newssvc, html, datetime
+    try: limit = int(re.search(r'limit_(\d+)', path).group(1))
+    except (AttributeError, ValueError): limit = 25
+    rows = sorted(newssvc.items('news'), key=lambda x: -x['ts'])[:80]
+    per, picked = {}, []
+    for it in rows:                                                       # newest first, at most 3 per source, so the top of the panel mixes publishers
+        if per.get(it['source'], 0) < 3:
+            per[it['source']] = per.get(it['source'], 0) + 1; picked.append(it)
+    picked = picked[:limit]
+    arts = []
+    for it in picked:
+        d = datetime.datetime.fromtimestamp(it['ts'], datetime.timezone.utc)
+        label = newssvc.MARKET_LABEL.get(it.get('market'), 'Markets')
+        note = '%s \u00b7 %s \u00b7 %s' % (it['source'], label, d.strftime('%d %b %Y %H:%M UTC'))
+        link = html.escape(it['url'], quote=True)
+        arts.append({'publicationDate': d.strftime('%Y-%m-%dT%H:%M:%S.000Z'), 'lastModified': d.strftime('%Y-%m-%dT%H:%M:%S.000+00:00'), 'url': it['url'],
+                     'title': html.escape(it['title']), 'intro': '%s \u00b7 %s' % (it['source'], d.strftime('%d %b')), 'image': {'url': newssvc.icon_for(it['source']), 'alt': it['source']}, 'video': None,
+                     'author': {'name': it['source'], 'image': ''}, 'tags': [t.lower() for t in (it.get('tags') or [])],
+                     'texts': [{'text': '<p>%s</p><p><a href="%s" target="_blank" rel="noopener">Read the full article at %s</a></p>' % (html.escape(note), link, html.escape(it['source'])),
+                                'image': None, 'largeImage': None}]})
+    return _send_json(handler, {'articles': arts, 'total': len(arts)})
+
+
 def _research(handler, method, path):
     """the platform's news endpoints (/research/news/...), served by newssvc.py: headlines for one market (q=MIRR:<epic>) or market-wide"""
     import newssvc
@@ -505,6 +574,14 @@ def _send_json(handler, obj, status=200):
     handler.send_header('Access-Control-Allow-Origin', '*'); handler.send_header('Content-Length', str(len(data))); handler.end_headers(); handler.wfile.write(data)
     return True
 
+def _epic_of_position(sid, deal_id):
+    import tradesvc
+    return next((p['epic'] for p in tradesvc.book(sid)['positions'] if p['dealId'] == deal_id), '')
+
+def _epic_of_order(sid, deal_id):
+    import tradesvc
+    return next((o['epic'] for o in tradesvc.book(sid)['orders'] if o['dealId'] == deal_id), '')
+
 def _trade(handler, method, path):
     """Demo-account dealing (tradesvc.py): margin preview, deals, confirmations, positions, orders and the account figures.
     The Live account cannot deal in this training copy: a deal is answered with a clear rejection instead of silence."""
@@ -520,6 +597,8 @@ def _trade(handler, method, path):
             return {}
     if _research(handler, method, path):
         return True
+    if method == 'GET' and re.search(r'/myig-news\.newsarticleswithlinks\.limit_\d+\.json$', path):
+        return _myig_news(handler, path)
     if _sentiment(handler, method, path):
         return True
     if path == '/_mirror/changes' and method == 'POST':
@@ -555,25 +634,29 @@ def _trade(handler, method, path):
     ref = req.get('dealReference') or ''
     if not demo:
         ref = ref or 'V%s' % __import__('uuid').uuid4().hex[:15].upper()
-        tradesvc.reject(sid, ref, 'Trading is not available on the Live account in this training copy. Open the Demo account to place deals.')
+        _st = tradinghours.status(req.get('epic') or '') if req.get('epic') else {'open': True}
+        _why = '' if _st['open'] else tradinghours.closed_message(_st, getattr(_CTX, 'tz', None))
+        if not _why and method in ('POST', 'PUT') and req.get('epic'):                # the same stop / expiry rules as Demo, so the ticket answers alike on both accounts
+            _why = tradesvc.validate(req, _details_for(req['epic']), what == 'workingorders') or ''
+        tradesvc.reject(sid, ref, _why or 'Trading is not available on the Live account in this training copy. Open the Demo account to place deals.')
         return _send_json(handler, {'dealReference': ref})
     if what == 'positions':
         if method == 'POST':
-            ref = tradesvc.open_position(sid, req, _details_for(req.get('epic') or ''))
+            ref = tradesvc.open_position(sid, req, _details_for(req.get('epic') or ''), getattr(_CTX, 'tz', None))
         elif method == 'DELETE':
-            ref = tradesvc.close_position(sid, req)
+            ref = tradesvc.close_position(sid, req, getattr(_CTX, 'tz', None))
         elif method == 'PUT' and ident and ident != 'aggr':
-            ref = tradesvc.edit_position(sid, ident, req)
+            ref = tradesvc.edit_position(sid, ident, req, _details_for(_epic_of_position(sid, ident)))
         else:
             return False
     else:
         if method == 'POST':
-            ref = tradesvc.place_order(sid, req, _details_for(req.get('epic') or ''))
+            ref = tradesvc.place_order(sid, req, _details_for(req.get('epic') or ''), getattr(_CTX, 'tz', None))
         elif method in ('DELETE', 'PUT') and ident:
             if method == 'DELETE':
                 tradesvc.cancel_order(sid, ident)
-            else:
-                tradesvc.cancel_order(sid, ident); ref = tradesvc.place_order(sid, dict(req, dealReference=ref), _details_for(req.get('epic') or ''))
+            else:                                                        # the ticket's edit sends no market: the order is changed in place
+                ref = tradesvc.edit_order(sid, ident, req, _details_for(_epic_of_order(sid, ident)))
         else:
             return False
     return _send_json(handler, {'dealReference': ref})
@@ -586,6 +669,8 @@ def respond(handler, method):
     _CTX.query = handler.path.partition('?')[2].split('#')[0]
     _sm = re.search(r'(?:^|;\s*)mirror_sid=([A-Za-z0-9]+)', handler.headers.get('Cookie') or '')
     _CTX.sid = _sm.group(1) if _sm else 'anon'
+    _tm = re.search(r'(?:^|;\s*)mirror_tz=([A-Za-z0-9_%+\-./]+)', handler.headers.get('Cookie') or '')
+    _CTX.tz = __import__('urllib.parse', fromlist=['unquote']).unquote(_tm.group(1)) if _tm else None
     _CTX.referer = handler.headers.get('Referer') or ''
     if method == 'OPTIONS':
         handler.send_response(204)
