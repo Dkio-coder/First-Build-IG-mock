@@ -15,14 +15,14 @@
   }
   function demoMode() { try { return /(?:^|;\s*)mirror_mode=demo\b/.test(document.cookie); } catch (e) { return false; } }
   function itemIsDemo(item) { var i = String(item); return /MIRR0D/.test(i) ? true : (/MIRR0R/.test(i) ? false : demoMode()); }   // account id in the item name wins; else the opened account
-  function acctValue(field, demo, fig) {   // ACCOUNT stream fields (platform: FUNDS, EQUITY...; MyIG: AC_EQUITY, AC_AVAILABLE_CASH...); figures come from the server's virtual book (Demo) or are zero (Live)
-    var u = String(field).toUpperCase().replace(/^AC_?/, ''), F = demo ? (fig || {}) : {};
+  function acctValue(field, demo, fig) {   // ACCOUNT stream fields (platform: FUNDS, EQUITY...; MyIG: AC_EQUITY, AC_AVAILABLE_CASH...); figures come from the server's virtual book of that account (Demo or Live)
+    var u = String(field).toUpperCase().replace(/^AC_?/, ''), F = fig || {};
     function n(v) { return (v == null ? 0 : Number(v)).toFixed(2); }
     if (/WITHDRAW/.test(u)) return '0.00';                      // virtual funds cannot be withdrawn
     if (/^(FUNDS|NAV|CASH|BALANCE)$/.test(u)) return n(F.funds);
     if (/^(EQUITYNOW|EQUITY)$/.test(u)) return n(F.equity);
     if (/^(AVAILABLE_BALANCE|AVAILABLE_CASH|AVAILABLECASH|AVAILABLE_MARGIN|AVAILABLE)$/.test(u)) return n(F.available);
-    if (/EQUITY_PCT/.test(u)) return demo ? (F.equity ? n(100 * F.available / F.equity) : '100.00') : '0.00';
+    if (/EQUITY_PCT/.test(u)) return F.equity ? n(100 * F.available / F.equity) : (demo ? '100.00' : '0.00');
     if (/PNL|PROFIT|LOSS|P_AND_L/.test(u)) return n(F.pnl);
     if (/DEPOSIT|MARGIN|EQUITY_USED|USED|EXPOSURE/.test(u)) return n(F.margin);
     if (/VALUE_OF|UNSETTLED|BOOK_COST/.test(u)) return '0.00';
@@ -59,7 +59,7 @@
   function Client(url, adapterSet) {
     var self = this;
     this._url = url; this._ls = []; this._subs = []; this._status = 'DISCONNECTED'; this._timer = null; this._busy = false;
-    this._evTimer = null; this._evBusy = false; this._evLast = null; this._accSoon = null;     // declared here: the tolerant proxy answers an unknown property with a (truthy) no-op function
+    this._evTimer = null; this._evBusy = false; this._evLast = null; this._accSoon = null; this._evState = { demo: { busy: false, last: null }, live: { busy: false, last: null } };     // declared here: the tolerant proxy answers an unknown property with a (truthy) no-op function
     this.connectionDetails = tolerant({ _u: '', _p: '', setUser: function (u) { this._u = u; }, setPassword: function (p) { this._p = p; },
       getUser: function () { return this._u; }, getServerInstanceAddress: function () { return location.origin; }, setAdapterSet: function () {}, setServerAddress: function () {} });
     this.connectionOptions = tolerant({});
@@ -95,7 +95,7 @@
   Client.prototype._accountDispatch = function (sub, fig) {               // deliver the account figures of one subscription (only what changed)
     var f = sub._fields; sub._lastA = sub._lastA || {};
     sub._items.forEach(function (item, idx) {
-      var demo = itemIsDemo(item), vals = f.map(function (x) { return acctValue(x, demo, fig); });
+      var demo = itemIsDemo(item), figs = demo ? fig : (fig.live || {}), vals = f.map(function (x) { return acctValue(x, demo, figs); });
       var prev = sub._lastA[item], changed = [];
       f.forEach(function (x, i) { if (vals[i] != null && (!prev || prev[i] !== vals[i])) changed.push(x); });
       if (!changed.length) return;
@@ -104,13 +104,17 @@
       sub._ls.forEach(function (l) { try { l.onItemUpdate && l.onItemUpdate(upd); } catch (e) { if (global.console) console.error(e); } });
     });
   };
-  Client.prototype._events = function () {                                // the Demo account's position / order events -> the platform's own message subscriptions
-    var me = this, WO_RE = /^V2-M-MESSAGE_EVENT_HANDLER\|[A-Z0-9]+-WO-JSON/;
-    var subs = this._subs.filter(function (s) { var it = String(s._items[0] || ''); return s._active && /MIRR0D/.test(it) && (OPS_RE.test(it) || WO_RE.test(it)); });
-    if (!subs.length || me._evBusy) return;
-    me._evBusy = true;
-    fetch('/_mirror/events?since=' + (me._evLast == null ? -1 : me._evLast), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (res) {
-      var first = me._evLast == null; me._evLast = Math.max(me._evLast == null ? 0 : me._evLast, res.last || 0);
+  Client.prototype._events = function () {                                // each account's position / order events -> the platform's own message subscriptions
+    var me = this;
+    ['demo', 'live'].forEach(function (mode) { me._eventsOf(mode); });
+  };
+  Client.prototype._eventsOf = function (mode) {
+    var me = this, WO_RE = /^V2-M-MESSAGE_EVENT_HANDLER\|[A-Z0-9]+-WO-JSON/, acct = mode === 'live' ? /MIRR0R/ : /MIRR0D/, st = me._evState[mode];
+    var subs = this._subs.filter(function (s) { var it = String(s._items[0] || ''); return s._active && acct.test(it) && (OPS_RE.test(it) || WO_RE.test(it)); });
+    if (!subs.length || st.busy) return;
+    st.busy = true;
+    fetch('/_mirror/events?mode=' + mode + '&since=' + (st.last == null ? -1 : st.last), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (res) {
+      var first = st.last == null; st.last = Math.max(st.last == null ? 0 : st.last, res.last || 0);
       if (first) return;                                                  // what already existed comes from the lists, not from messages
       (res.events || []).forEach(function (ev) {
         var field = ev.ch === 'WO' ? 'WOU' : 'OPU', msg = field + '|' + JSON.stringify({ header: { contentType: (ev.ch === 'WO' ? 'workingorder.' : 'position.') + ev.kind }, body: ev.body });
@@ -120,7 +124,7 @@
           sub._ls.forEach(function (l) { try { l.onItemUpdate && l.onItemUpdate(upd); } catch (e) { if (global.console) console.error(e); } });
         });
       });
-    }).catch(function () {}).then(function () { me._evBusy = false; });
+    }).catch(function () {}).then(function () { st.busy = false; });
   };
   Client.prototype.unsubscribe = function (sub) {
     this._subs = this._subs.filter(function (x) { return x !== sub; }); sub._active = false;

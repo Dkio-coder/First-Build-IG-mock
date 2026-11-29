@@ -10,7 +10,7 @@ What is stored and when:
 - **deal confirmations** are written with the deal (`deal_reports`); the ticket reads them from memory, and if one is missing (after a restart, or a deal taken by another server copy) from the database, with a few seconds' memory of misses so a polling ticket does not hammer it;
 - **stream events** are written as they happen (`events`) and the last 10 minutes come back with the account after a restart, with the numbering intact, so a browser tab that was open during the restart misses nothing;
 - **saved preferences** are written when changed and read back the first time a visitor needs them after a start; a change replaces its own key and keeps the others (a merge, not an overwrite);
-- not stored on purpose: the shared fallback visitor `anon` (cookie-less requests) and the Live account's "trading is not available" refusals;
+- not stored on purpose: the shared fallback visitor `anon` (cookie-less requests);
 - if the database cannot be read when a visitor first appears, that visitor works in memory only and nothing is written over their stored account.
 
 ## Why a database
@@ -78,4 +78,4 @@ One server copy is still the intended setup. Reads of events and confirmations a
 - **Free tier pauses after about a week without activity** and must be restarted by hand. Either keep it warm (a scheduled ping), upgrade, or accept it for a demo.
 - **Data volume:** `purge(30)` removes visitors not seen for 30 days, with everything they own. Scheduling it with pg_cron is a one-line command (in the schema file).
 - **Anonymous visitors only for now.** If trainees should log in and keep accounts across devices, `visitors.user_id` links to Supabase Auth.
-- **Live account:** the tables allow `mode = 'live'`, but Live still does not trade.
+- **Live account:** a visitor has one `accounts` row per mode, so Demo and Live are stored side by side (`mode = 'demo'` / `'live'`, each with its own `start_balance`, positions, orders and ledger). A Live account starts with `LIVE_START_BALANCE` (default 0) and trades only once it has funds; how funds get added is still to be decided.

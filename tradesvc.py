@@ -1,6 +1,6 @@
 """Demo-account trading engine for the internal training copy.
 
-Deals placed on the Demo account are *virtual*: they are filled at the current third-party price (pricesvc.py) and kept in a per-visitor book
+Deals placed on a Demo or Live account are *virtual* (a Live account trades only once it has funds): they are filled at the current third-party price (pricesvc.py) and kept in a per-visitor book
 in memory.  Nothing is sent to IG or to any broker.  Every visitor (cookie `mirror_sid`) has an independent $20,000 account, so colleagues
 trying the demo at the same time never see each other's positions.  Restarting the server resets every book.
 
@@ -10,6 +10,7 @@ exactly at its level and costs a premium only if it is triggered, a Trailing sto
 Orders: Good till cancelled stays until filled or cancelled, Good till date and Good for day cancel themselves when they run out.
 What is NOT: spreads beyond the quoted bid/offer, overnight funding, commissions.
 """
+import os
 import re
 import sys
 import threading
@@ -29,7 +30,8 @@ def _closed(epic, tz=None):
     st = tradinghours.status(epic)
     return None if st['open'] else tradinghours.closed_message(st, tz)
 
-START_BALANCE = 20000.0
+START_BALANCE = 20000.0                                               # what a Demo account starts with
+LIVE_START_BALANCE = float(os.environ.get('LIVE_START_BALANCE') or 0)   # what a Live account starts with: 0 until it is funded (set LIVE_START_BALANCE to try one)
 FILL_WAIT = 8.0                       # seconds to wait for a price when the cache is cold (the first request after a restart can be slow)
 CCY = 'USD'                           # the Demo account currency
 _lock = threading.RLock()
@@ -53,8 +55,19 @@ def _sweeper():
 threading.Thread(target=_sweeper, daemon=True).start()
 
 
-def _fresh(sid=None):
-    return {'cash': START_BALANCE, 'positions': [], 'orders': [], 'reports': {}, 'seq': 0, 'events': [], 'evseq': 0, 'trades': [], 'journal': [], 'sid': sid}
+def key(sid, mode='demo'):
+    """the engine's key for a visitor's account of one type: the visitor id for Demo, '<id>|live' for Live"""
+    return store.book_key(sid, mode)
+
+
+def _split(k):
+    return (k[:-5], 'live') if k.endswith('|live') else (k, 'demo')
+
+
+def _fresh(k=None):
+    sid, mode = _split(k) if k else (None, 'demo')
+    start = LIVE_START_BALANCE if mode == 'live' else START_BALANCE
+    return {'cash': start, 'positions': [], 'orders': [], 'reports': {}, 'seq': 0, 'events': [], 'evseq': 0, 'trades': [], 'journal': [], 'sid': sid, 'mode': mode, 'start': start}
 
 
 _load_guard = threading.Lock()
@@ -62,7 +75,7 @@ _load_locks = {}
 
 
 def _ensure(sid):
-    """make sure the visitor's account is in memory.  With a database it is loaded once, the first time the visitor appears after a start;
+    """make sure the account (the key from key()) is in memory.  With a database it is loaded once, the first time the visitor appears after a start;
     this runs outside the engine lock (a load can take a second) and only blocks other requests of the same visitor."""
     if sid in BOOKS:
         return
@@ -72,19 +85,21 @@ def _ensure(sid):
         if sid in BOOKS:
             return
         b = None
-        if store.enabled() and not store.valid_sid(sid):                 # the shared fallback id and odd ids are not stored
+        real, mode = _split(sid)
+        if store.enabled() and not store.valid_sid(real):                # the shared fallback id and odd ids are not stored
             b = _fresh(sid)
             b['nopersist'] = True
         elif store.enabled():
             try:
                 store.wait_ready(20)
-                b = store.load(sid)
+                b = store.load(real, mode)
             except Exception as e:                                       # the stored account cannot be read: work in memory and never write over it
                 sys.stderr.write('[store] could not load %s (%s): this account stays memory-only until restart\n' % (sid[:8], type(e).__name__))
                 b = _fresh(sid)
                 b['nopersist'] = True
         b = b or _fresh(sid)
-        b['sid'] = sid
+        b['sid'], b['mode'] = real, mode
+        b.setdefault('start', LIVE_START_BALANCE if mode == 'live' else START_BALANCE)
         with _lock:
             BOOKS.setdefault(sid, b)
 
@@ -110,7 +125,7 @@ def _cash(b, amount, kind, deal_id=None):
 
 
 def _flush(sid, b):
-    store.enqueue(sid, b)
+    store.enqueue(b.get('sid') or sid, b)
 
 
 # ----------------------------------------------------------------------------------------------- prices
@@ -297,7 +312,7 @@ def report(sid, ref):
     with _lock:
         r = book(sid)['reports'].get(ref)
     if r is None:
-        stored = store.load_report(sid, ref)
+        stored = store.load_report(*(_split(sid)[0], ref, _split(sid)[1]))
         if stored:
             r = {'content': stored.get('content', stored)} if isinstance(stored, dict) else None
             if r:
@@ -456,7 +471,7 @@ def open_position(sid, req, details, tz=None):
         return ref
     q = _quote(epic)
     if not q:
-        reject(sid, ref, 'No price is available for this market on the Demo account right now.')
+        reject(sid, ref, 'No price is available for this market right now.')
         return ref
     level = q[1] if direction == 'BUY' else q[0]                  # a BUY opens at the offer, a SELL at the bid
     contract, quote_ccy, name = _spec(epic, details)
@@ -480,7 +495,10 @@ def open_position(sid, req, details, tz=None):
         used = sum(_margin_usd(x) for x in b['positions'])
         equity = b['cash'] + sum(_pnl_usd(x, _close_price(x)) for x in b['positions'])
         if equity - used < need:
-            _report(b, ref, 'REJECTED', rejection='Insufficient funds: this deal needs $%.2f of margin and only $%.2f is available.' % (need, max(equity - used, 0)))
+            if b.get('mode') == 'live' and equity <= 0:
+                _report(b, ref, 'REJECTED', rejection='Your Live account has no funds. Add funds to start trading.')
+            else:
+                _report(b, ref, 'REJECTED', rejection='Insufficient funds: this deal needs $%.2f of margin and only $%.2f is available.' % (need, max(equity - used, 0)))
             return ref
         b['seq'] += 1
         b['positions'].append(p)
@@ -585,6 +603,11 @@ def place_order(sid, req, details, tz=None):
     _ensure(sid)
     with _lock:
         b = book(sid)
+        equity = b['cash'] + sum(_pnl_usd(x, _close_price(x)) for x in b['positions'])
+        if equity - sum(_margin_usd(x) for x in b['positions']) <= 0:       # nothing available to trade with (a Live account that is not funded)
+            _report(b, ref, 'REJECTED', rejection='Your Live account has no funds. Add funds to start trading.' if b.get('mode') == 'live'
+                    else 'Insufficient funds: no margin is available for a new order.')
+            return ref
         b['seq'] += 1
         o = {'dealId': 'DOMIRR%05d' % b['seq'], 'epic': epic, 'name': name, 'direction': 'SELL' if str(req.get('direction')).upper() == 'SELL' else 'BUY',
              'size': _level(req.get('size')) or 0, 'level': _level(req.get('level')), 'stopLevel': None,
@@ -727,6 +750,13 @@ def sweep(sid):
             px = q[1] if o['direction'] == 'BUY' else q[0]
             reached = (px <= o['level']) if (o['direction'] == 'BUY') == (o['type'] != 'STOP') else (px >= o['level'])
             if reached:
+                equity = b['cash'] + sum(_pnl_usd(x, _close_price(x)) for x in b['positions'])
+                if equity - sum(_margin_usd(x) for x in b['positions']) < _margin_usd(o):    # not enough funds when the level is reached: the order is cancelled
+                    b['orders'].remove(o)
+                    _event(b, 'Delete', o, 'WO')
+                    _jr(b, 'order_end', order=dict(o), status='CANCELLED')
+                    changed = True
+                    continue
                 b['orders'].remove(o)
                 _event(b, 'Delete', o, 'WO')
                 b['seq'] += 1

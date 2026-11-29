@@ -169,7 +169,7 @@ import tradinghours
 _CTX = threading.local()                  # per-request: which account the visitor opened ('live' or 'demo', from the mirror_mode cookie)
 def _mode():
     return getattr(_CTX, 'mode', 'live')
-ACCOUNTS = {'live': {'id': 'MIRR0R', 'name': 'Account', 'ccy': 'GBP', 'sym': '\u00a3'},
+ACCOUNTS = {'live': {'id': 'MIRR0R', 'name': 'Account', 'ccy': 'USD', 'sym': '$'},
             'demo': {'id': 'MIRR0D', 'name': 'Demo account', 'ccy': 'USD', 'sym': '$'}}
 DEMO_BALANCE = 20000                      # virtual funds of the Demo account (the streaming stand-in reads the same figure)
 # Demo shows only markets that have a live price feed (pricesvc.classify) in these categories; everything else is dropped.
@@ -221,6 +221,14 @@ ACCOUNT_FUNCS = [{'key': k, 'active': True, 'config': c} for k, c in (
 DEMO_HIDDEN = {'payments-withdraw', 'payments-card-list', 'payments-currency-conversion', 'payments-cash-in-transit', 'corporate-actions'}
 ACCOUNT_FUNCS_DEMO = [f for f in ACCOUNT_FUNCS if f['key'] not in DEMO_HIDDEN]
 
+def _funds(mode):
+    """the funds of the visitor's account of this type, from the trading engine"""
+    try:
+        import tradesvc
+        return tradesvc.account(tradesvc.key(getattr(_CTX, 'sid', 'anon'), mode))['funds']
+    except Exception:
+        return DEMO_BALANCE if mode == 'demo' else 0
+
 def _account_details(path, body):
     if not path.endswith('/myig/api/client-account/details') or not isinstance(body, dict):
         return body
@@ -233,7 +241,7 @@ def _account_details(path, body):
     live = dict(acc, accountId=a['id'], accountName=a['name'], applicationType='P' if dash else 'ig', currencyIsoCode=a['ccy'], currencySymbol=a['sym'],
                 pending=PENDING if m == 'live' else False, disabled=False, preferred=True, siteType='CFD', productCode='IGCFD' if dash else 'CFD', websiteId='inm', managingOffice='UK',
                 dealingPlatforms=['WTP'] if dash else ['nwtp'], functionalities=ACCOUNT_FUNCS_DEMO if m == 'demo' else ACCOUNT_FUNCS)
-    c = dict(c, accounts=[live], functionalities=MAIN_NAV, liveClient=(m == 'live'), totalBalance=(DEMO_BALANCE if m == 'demo' else 0), totalPnL=0, defaultAccountCurrencySymbol=a['sym'], locale='en_GB', preferredOrFirstAccountId=a['id'], tradingStatusType='REGULAR', firstName='')
+    c = dict(c, accounts=[live], functionalities=MAIN_NAV, liveClient=(m == 'live'), totalBalance=_funds(m), totalPnL=0, defaultAccountCurrencySymbol=a['sym'], locale='en_GB', preferredOrFirstAccountId=a['id'], tradingStatusType='REGULAR', firstName='')
     return dict(body, client=c, selectedAccountId=a['id'], lightStreamerConfig={'balances': ['acEquityNow', 'acProfitLoss', 'acProfitLossCR', 'acProfitLossNCR', 'acAvailableCash', 'acDeposit', 'acDepositCR', 'acDepositNCR', 'acDepositUsedPct', 'acEquityStatusBar']})
 
 def _price_items(handler, method):
@@ -354,7 +362,7 @@ def _demo_hide(path, body):
         cats = (body.get('results') or {}).get('categories')
         if isinstance(cats, list):
             body = dict(body, results=dict(body['results'], categories=[c for c in cats if c.get('code') not in HIDDEN_CATEGORIES]))
-    if _mode() == 'demo':
+    if _mode() in ('demo', 'live'):
         if path.endswith('/wtp-gateway/v2/categories') and isinstance(body, dict):
             cats = (body.get('results') or {}).get('categories')
             if isinstance(cats, list):
@@ -368,12 +376,12 @@ def _demo_hide(path, body):
             body = dict(body, results=dict(body['results'], instruments=keep))
         elif isinstance(body, list) and re.search(r'/markets/watchlists/[^/]+/?$', path):          # the contents of one watchlist
             body = [m for m in body if _has_feed(_epic_of(m))]
-    if _mode() == 'demo' and path.endswith('/markets/details') and isinstance(body, dict):      # the ticket opens with a usable size instead of an empty box
+    if _mode() in ('demo', 'live') and path.endswith('/markets/details') and isinstance(body, dict):      # the ticket opens with a usable size instead of an empty box
         ds = body.get('dealSettings')
         mn = ((body.get('dealingRulesData') or {}).get('minDealSize') or {}).get('value') or 1
         if isinstance(ds, dict) and not ds.get('lastTradedDealSize'):      # the ticket opens with 'last traded size' (preference rememberLastTradedSize)
             sz = max(float(mn), 1.0)
-            body = dict(body, dealSettings=dict(ds, defaultDealSize=sz, lastTradedDealSize=sz, lastTradedDealCurrency=ds.get('lastTradedDealCurrency') or ACCOUNTS['demo']['ccy']))
+            body = dict(body, dealSettings=dict(ds, defaultDealSize=sz, lastTradedDealSize=sz, lastTradedDealCurrency=ds.get('lastTradedDealCurrency') or ACCOUNTS[_mode()]['ccy']))
     if re.search(r'/nwtpdeal/markets/watchlists/?$', path) and isinstance(body, list):
         body = [w for w in body if not (isinstance(w, dict) and w.get('name') in HIDDEN_WATCHLISTS)]
         for w in body:           # the recorded ids were blanked; the platform asks for a list's contents by id, so use the list's name (as IG's own system lists do)
@@ -602,17 +610,17 @@ def _send_json(handler, obj, status=200):
 
 def _epic_of_position(sid, deal_id):
     import tradesvc
-    return next((p['epic'] for p in tradesvc.book(sid)['positions'] if p['dealId'] == deal_id), '')
+    return next((p['epic'] for p in tradesvc.book(tradesvc.key(sid, _mode()))['positions'] if p['dealId'] == deal_id), '')
 
 def _epic_of_order(sid, deal_id):
     import tradesvc
-    return next((o['epic'] for o in tradesvc.book(sid)['orders'] if o['dealId'] == deal_id), '')
+    return next((o['epic'] for o in tradesvc.book(tradesvc.key(sid, _mode()))['orders'] if o['dealId'] == deal_id), '')
 
 def _trade(handler, method, path):
-    """Demo-account dealing (tradesvc.py): margin preview, deals, confirmations, positions, orders and the account figures.
-    The Live account cannot deal in this training copy: a deal is answered with a clear rejection instead of silence."""
+    """Dealing on the Demo and the Live account (tradesvc.py): margin preview, deals, confirmations, positions, orders and the account figures.
+    Each account type has its own book per visitor; a Live account trades only once it has funds."""
     import tradesvc
-    sid = getattr(_CTX, 'sid', 'anon'); demo = _mode() == 'demo'
+    vid = getattr(_CTX, 'sid', 'anon'); sid = tradesvc.key(vid, _mode())
     def body():
         n = int(handler.headers.get('Content-Length') or 0)
         raw = handler.rfile.read(n) if n else b''
@@ -629,13 +637,14 @@ def _trade(handler, method, path):
         return True
     if path == '/_mirror/changes' and method == 'POST':
         return _changes(handler)
-    if path == '/_mirror/account' and method == 'GET':
-        return _send_json(handler, tradesvc.account(sid))
+    if path == '/_mirror/account' and method == 'GET':                  # the figures of both accounts: the Demo ones at the top, the Live ones under 'live'
+        return _send_json(handler, dict(tradesvc.account(tradesvc.key(vid, 'demo')), live=tradesvc.account(tradesvc.key(vid, 'live'))))
     if path == '/_mirror/events' and method == 'GET':
         from urllib.parse import parse_qs
-        try: since = int((parse_qs(getattr(_CTX, 'query', '')).get('since') or ['-1'])[0])
+        q = parse_qs(getattr(_CTX, 'query', ''))
+        try: since = int((q.get('since') or ['-1'])[0])
         except ValueError: since = -1
-        return _send_json(handler, tradesvc.events(sid, since))
+        return _send_json(handler, tradesvc.events(tradesvc.key(vid, 'live' if (q.get('mode') or [''])[0] == 'live' else 'demo'), since))
     if method == 'PUT' and '_method=DELETE' in getattr(_CTX, 'query', ''):          # the platform sends 'DELETE with a body' as PUT ...?_method=DELETE
         method = 'DELETE'
     m = re.match(r'^/nwtpdeal/(v3/(margin|orders)/(positions|workingorders)/(otc|dma)(?:/([^/]+))?|executionreport/([^/]+)|wtp/orders/(positions|workingorders))/?$', path)
@@ -644,8 +653,6 @@ def _trade(handler, method, path):
     if m.group(6) and method == 'GET':                                   # confirmation of a deal
         return _send_json(handler, tradesvc.report(sid, m.group(6)))
     if m.group(7) and method == 'GET':                                   # lists
-        if not demo:
-            return _send_json(handler, [])
         return _send_json(handler, (tradesvc.positions_view if m.group(7) == 'positions' else tradesvc.orders_view)(sid, _details_for))
     kind, what, ident = m.group(2), m.group(3), m.group(5)
     if kind is None:
@@ -658,14 +665,6 @@ def _trade(handler, method, path):
         return _send_json(handler, tradesvc.margin_preview(req, _details_for(req.get('epic') or '')) if method != 'DELETE' else
                           {'depositDeltaAccountCcy': {'amount': 0, 'currencyCode': 'USD'}, 'depositDeltaTradeCcy': {'amount': 0, 'currencyCode': 'USD'}})
     ref = req.get('dealReference') or ''
-    if not demo:
-        ref = ref or 'V%s' % __import__('uuid').uuid4().hex[:15].upper()
-        _st = tradinghours.status(req.get('epic') or '') if req.get('epic') else {'open': True}
-        _why = '' if _st['open'] else tradinghours.closed_message(_st, getattr(_CTX, 'tz', None))
-        if not _why and method in ('POST', 'PUT') and req.get('epic'):                # the same stop / expiry rules as Demo, so the ticket answers alike on both accounts
-            _why = tradesvc.validate(req, _details_for(req['epic']), what == 'workingorders') or ''
-        tradesvc.reject(sid, ref, _why or 'Trading is not available on the Live account in this training copy. Open the Demo account to place deals.', persist=False)
-        return _send_json(handler, {'dealReference': ref})
     if what == 'positions':
         if method == 'POST':
             ref = tradesvc.open_position(sid, req, _details_for(req.get('epic') or ''), getattr(_CTX, 'tz', None))

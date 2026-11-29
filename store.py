@@ -36,9 +36,14 @@ except Exception:                                      # not installed: memory o
     psycopg = None
     Jsonb = None
 
-MODE = 'demo'
+MODE = 'demo'                                          # the default account type; every function takes a mode ('demo' or 'live')
+
+
+def book_key(sid, mode):
+    """the engine's key for a visitor's account of one type (the Demo account is keyed by the visitor id alone)"""
+    return sid if mode == 'demo' else '%s|%s' % (sid, mode)
 _lock = threading.Lock()                               # guards _pending and the wake-up event
-_pending = {}                                          # sid -> job (the newest snapshot, every journal entry since the last successful write)
+_pending = {}                                          # (sid, mode) -> job (the newest snapshot, every journal entry since the last successful write)
 _pending_prefs = {}                                    # (sid, mode, group) -> settings changed since the last successful write
 _miss = {}                                             # (sid, deal reference) -> when a confirmation was last looked up in vain
 _wake = threading.Event()
@@ -124,12 +129,12 @@ _ORD_COLS = ('deal_id, deal_reference, epic, name, direction, order_type, size, 
              'trail_distance, trail_step, point_size, contract_size, quote_ccy, kind, time_in_force, expires_at, created_at')
 
 
-def load(sid):
+def load(sid, mode=MODE):
     """the stored account of a visitor as an engine 'book', or None if there is none.  Raises if the database cannot be read."""
     with _read['lock']:
         try:
             c = _reader()
-            a = c.execute('select id, cash, deal_seq, event_seq from trading.accounts where sid = %s and mode = %s', (sid, MODE)).fetchone()
+            a = c.execute('select id, cash, deal_seq, event_seq, start_balance from trading.accounts where sid = %s and mode = %s', (sid, mode)).fetchone()
             if not a:
                 return None
             aid = a[0]
@@ -141,15 +146,15 @@ def load(sid):
             _read['conn'] = None
             raise
     return {'cash': float(a[1]), 'positions': pos, 'orders': ords, 'reports': {}, 'seq': int(a[2]), 'events': evs, 'evseq': max([int(a[3])] + [e['seq'] for e in evs]),
-            'trades': [], 'journal': []}
+            'trades': [], 'journal': [], 'start': float(a[4]), 'mode': mode}
 
 
-def load_report(sid, ref, ttl=3.0):
+def load_report(sid, ref, mode=MODE, ttl=3.0):
     """a deal confirmation from the database (after a restart, or when another server copy took the deal); None if there is none.
     A miss is remembered for a few seconds so a ticket polling for a not-yet-written confirmation does not hammer the database."""
     if not enabled() or _state['ok'] is False or not valid_sid(sid):
         return None
-    k = (sid, ref)
+    k = (sid, mode, ref)
     t = _miss.get(k)
     if t and time.time() - t < ttl:
         return None
@@ -157,7 +162,7 @@ def load_report(sid, ref, ttl=3.0):
         return None
     try:
         r = _reader().execute('select r.report from trading.deal_reports r join trading.accounts a on a.id = r.account_id '
-                              'where a.sid = %s and a.mode = %s and r.deal_reference = %s', (sid, MODE, ref)).fetchone()
+                              'where a.sid = %s and a.mode = %s and r.deal_reference = %s', (sid, mode, ref)).fetchone()
     except Exception:
         _read['conn'] = None
         return None
@@ -193,13 +198,13 @@ def enqueue_pref(sid, mode, grp, data):
 
 
 def active_sids():
-    """visitors that have open positions or working orders: their stops and expiries must keep running after a restart"""
+    """accounts (Demo and Live) that have open positions or working orders: their stops and expiries must keep running after a restart"""
     with _read['lock']:
         try:
             c = _reader()
-            return [r[0] for r in c.execute(
-                "select a.sid from trading.accounts a where a.mode = %s and (exists (select 1 from trading.positions p where p.account_id = a.id and p.closed_at is null) "
-                "or exists (select 1 from trading.orders o where o.account_id = a.id and o.status = 'WORKING'))", (MODE,)).fetchall()]
+            return [book_key(r[0], r[1]) for r in c.execute(
+                "select a.sid, a.mode from trading.accounts a where (exists (select 1 from trading.positions p where p.account_id = a.id and p.closed_at is null) "
+                "or exists (select 1 from trading.orders o where o.account_id = a.id and o.status = 'WORKING'))").fetchall()]
         except Exception:
             _read['conn'] = None
             raise
@@ -239,20 +244,21 @@ def enqueue(sid, b):
     if not enabled() or b.get('nopersist') or not valid_sid(sid):
         b['journal'] = []
         return
-    job = {'cash': b['cash'], 'seq': b['seq'], 'evseq': b['evseq'], 'positions': copy.deepcopy(b['positions']), 'orders': copy.deepcopy(b['orders']),
-           'journal': b.get('journal') or []}
+    mode = b.get('mode') or MODE
+    job = {'mode': mode, 'start': b.get('start', 20000.0), 'cash': b['cash'], 'seq': b['seq'], 'evseq': b['evseq'], 'positions': copy.deepcopy(b['positions']),
+           'orders': copy.deepcopy(b['orders']), 'journal': b.get('journal') or []}
     b['journal'] = []
     with _lock:
-        old = _pending.get(sid)
+        old = _pending.get((sid, mode))
         if old:
             job['journal'] = old['journal'] + job['journal']     # older entries first
-        _pending[sid] = job
+        _pending[(sid, mode)] = job
     _wake.set()
 
 
 _SQL_ACCOUNT = """
 with v as (insert into trading.visitors (sid) values (%(sid)s) on conflict (sid) do update set last_seen_at = now() returning sid)
-insert into trading.accounts (sid, mode, cash, deal_seq, event_seq) select sid, %(mode)s, %(cash)s, %(seq)s, %(evseq)s from v
+insert into trading.accounts (sid, mode, start_balance, cash, deal_seq, event_seq) select sid, %(mode)s, %(start)s, %(cash)s, %(seq)s, %(evseq)s from v
 on conflict (sid, mode) do update set cash = excluded.cash, deal_seq = excluded.deal_seq, event_seq = excluded.event_seq returning id
 """
 
@@ -293,7 +299,7 @@ def _ord_params(aid, o):
 
 def _write(conn, sid, job):
     with conn.transaction():
-        aid = conn.execute(_SQL_ACCOUNT, dict(sid=sid, mode=MODE, cash=job['cash'], seq=job['seq'], evseq=job['evseq'])).fetchone()[0]
+        aid = conn.execute(_SQL_ACCOUNT, dict(sid=sid, mode=job['mode'], start=job['start'], cash=job['cash'], seq=job['seq'], evseq=job['evseq'])).fetchone()[0]
         with conn.pipeline():                                           # every statement below goes out in one network trip
             for p in job['positions']:
                 conn.execute(_SQL_POS_UPSERT, _pos_params(aid, p))
@@ -348,9 +354,9 @@ def _writer():
         try:
             if conn is None or conn.closed:
                 conn = _connect()
-            for sid, job in list(jobs.items()):
-                _write(conn, sid, job)
-                del jobs[sid]
+            for k, job in list(jobs.items()):
+                _write(conn, k[0], job)
+                del jobs[k]
             for key, data in list(prefs.items()):
                 conn.execute(_SQL_PREF, (key[0], key[1], key[2], Jsonb(data)))
                 del prefs[key]
@@ -369,12 +375,12 @@ def _writer():
                 pass
             conn = None
             with _lock:                                                  # put the unwritten work back, ahead of anything newer
-                for sid, job in jobs.items():
-                    newer = _pending.get(sid)
+                for k, job in jobs.items():
+                    newer = _pending.get(k)
                     if newer:
                         newer['journal'] = job['journal'] + newer['journal']
                     else:
-                        _pending[sid] = job
+                        _pending[k] = job
                 for key, data in prefs.items():
                     _pending_prefs[key] = dict(data, **_pending_prefs.get(key, {}))
             time.sleep(min(60, 2 ** min(fails, 6)))
