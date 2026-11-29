@@ -217,6 +217,9 @@ ACCOUNT_FUNCS = [{'key': k, 'active': True, 'config': c} for k, c in (
     ('account-overview', {}), ('corporate-actions', {'tabActive': True, 'tabUpcoming': True, 'tabExpired': True}), ('verify-documents', {}), ('history', {}),
     ('statements', {'JTM': False}), ('payments-card-list', _RB), ('payments-cash-in-transit', _RB), ('payments-currency-conversion', _RB),
     ('payments-deposit', _RB), ('payments-verification', _RB), ('payments-withdraw', _RB))]
+# the Demo account page has no withdrawals, cards, currency conversion, proof of payment or corporate actions (nothing to withdraw, convert or hold on a practice account)
+DEMO_HIDDEN = {'payments-withdraw', 'payments-card-list', 'payments-currency-conversion', 'payments-cash-in-transit', 'corporate-actions'}
+ACCOUNT_FUNCS_DEMO = [f for f in ACCOUNT_FUNCS if f['key'] not in DEMO_HIDDEN]
 
 def _account_details(path, body):
     if not path.endswith('/myig/api/client-account/details') or not isinstance(body, dict):
@@ -229,7 +232,7 @@ def _account_details(path, body):
     dash = path.startswith('/_ext/') or '/en/myig/' in getattr(_CTX, 'referer', '')       # MyIG wants the recorded account typing (IGCFD / 'P')
     live = dict(acc, accountId=a['id'], accountName=a['name'], applicationType='P' if dash else 'ig', currencyIsoCode=a['ccy'], currencySymbol=a['sym'],
                 pending=PENDING if m == 'live' else False, disabled=False, preferred=True, siteType='CFD', productCode='IGCFD' if dash else 'CFD', websiteId='inm', managingOffice='UK',
-                dealingPlatforms=['WTP'] if dash else ['nwtp'], functionalities=ACCOUNT_FUNCS)
+                dealingPlatforms=['WTP'] if dash else ['nwtp'], functionalities=ACCOUNT_FUNCS_DEMO if m == 'demo' else ACCOUNT_FUNCS)
     c = dict(c, accounts=[live], functionalities=MAIN_NAV, liveClient=(m == 'live'), totalBalance=(DEMO_BALANCE if m == 'demo' else 0), totalPnL=0, defaultAccountCurrencySymbol=a['sym'], locale='en_GB', preferredOrFirstAccountId=a['id'], tradingStatusType='REGULAR', firstName='')
     return dict(body, client=c, selectedAccountId=a['id'], lightStreamerConfig={'balances': ['acEquityNow', 'acProfitLoss', 'acProfitLossCR', 'acProfitLossNCR', 'acAvailableCash', 'acDeposit', 'acDepositCR', 'acDepositNCR', 'acDepositUsedPct', 'acEquityStatusBar']})
 

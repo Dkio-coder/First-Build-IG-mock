@@ -4,7 +4,7 @@ sys.path.insert(0,HERE)
 import mockapi
 ROOT=os.path.join(HERE,'site')
 os.chdir(ROOT)
-REDIRECTS={'/':'/en/','/en/refer-a-friend-terms-and-conditions':'/en/site-terms-and-conditions/','/en/refer-a-friend-terms-and-conditions/':'/en/site-terms-and-conditions/','/en/welcome-rebate-terms-and-conditions':'/en/site-terms-and-conditions/','/en/welcome-rebate-terms-and-conditions/':'/en/site-terms-and-conditions/','/myig/goto/demo_to_live':'/en/application-form/','/forms/application-form-new':'/en/application-form/','/forms/application-form-new/':'/en/application-form/','/uk/welcome-page':'/en/','/uk/welcome-page/':'/en/','/en/welcome-page':'/en/','/en/welcome-page/':'/en/','/welcome-page':'/en/','/myig/goto/homepage':'/en/myig/dashboard/','/en/myig/goto/homepage':'/en/myig/dashboard/','/myig/goto/puredeal':'/en/myig/dashboard/','/myig/goto/dealing':'/en/myig/dashboard/'}
+REDIRECTS={'/myig/documentsupload':'/_ext/mirror.local/documents/index.html','/':'/en/','/en/refer-a-friend-terms-and-conditions':'/en/site-terms-and-conditions/','/en/refer-a-friend-terms-and-conditions/':'/en/site-terms-and-conditions/','/en/welcome-rebate-terms-and-conditions':'/en/site-terms-and-conditions/','/en/welcome-rebate-terms-and-conditions/':'/en/site-terms-and-conditions/','/myig/goto/demo_to_live':'/en/application-form/','/forms/application-form-new':'/en/application-form/','/forms/application-form-new/':'/en/application-form/','/uk/welcome-page':'/en/','/uk/welcome-page/':'/en/','/en/welcome-page':'/en/','/en/welcome-page/':'/en/','/welcome-page':'/en/','/myig/goto/homepage':'/en/myig/dashboard/','/en/myig/goto/homepage':'/en/myig/dashboard/','/myig/goto/puredeal':'/en/myig/dashboard/','/myig/goto/dealing':'/en/myig/dashboard/'}
 # single-page apps: any deep link serves the app shell
 SIGNIN_PATHS={'/myig/goto/homepage','/en/myig/goto/homepage','/myig/goto/puredeal','/myig/goto/dealing'}
 SPA=[('/en/myig/','/en/myig/dashboard/index.html'),('/web-platform/','/web-platform/index.html')]
@@ -18,7 +18,51 @@ def _redirect_for(path):
         if m!=_RED['m']: _RED['d']=json.load(open(f)); _RED['m']=m
     except OSError: return None
     return _RED['d'].get(path.rstrip('/') or '/')
-import io
+import io, re
+import time
+# ---- pages that are not mirrored: send the visitor to the closest related page we do have, else to the landing page
+_PAGES={'t':0,'list':[]}
+_LOCALE=re.compile(r'^/(uk|us|au|de|fr|es|it|nl|se|no|pl|ae|za|sg|jp|cn|zh|ch|ie|en-[a-z]{2}|[a-z]{2}-[a-z]{2})(?=/|$)')
+_STOP={'en','the','ig','and','of','to','for','a','in','on','uk','com','html','index','page','pages','www'}
+def _page_list():
+    if time.time()-_PAGES['t']<60 and _PAGES['list']: return _PAGES['list']
+    out=[]
+    base=os.path.join(HERE,'site') if os.path.isdir(os.path.join(HERE,'site','en')) else HERE
+    for root,dirs,files in os.walk(os.path.join(base,'en')):
+        if 'index.html' in files:
+            rel='/'+os.path.relpath(root,base).replace(os.sep,'/')
+            if rel.startswith('/en/myig') or rel.startswith('/en/validate'): continue
+            out.append(rel.rstrip('/')+'/')
+    _PAGES['t']=time.time(); _PAGES['list']=out
+    return out
+def _tok(s):
+    return {(t[:-1] if len(t)>3 and t.endswith('s') and not t.endswith('ss') else t) for t in re.split(r'[^a-z0-9]+',s.lower()) if t and t not in _STOP and not t.isdigit() and len(t)>1}
+def _related_page(path):
+    """the mirrored page that best covers a URL we do not have: same page under /en/, nearest parent page, best match by the words in the address, else the landing page"""
+    p=path.split('?')[0].rstrip('/') or '/'
+    if p=='/myig' or p.startswith('/myig/'): return '/en/myig/dashboard/'
+    m=_LOCALE.match(p); r=p[m.end():] if m else p
+    r=r if r.startswith('/') else '/'+r
+    r=re.sub(r'^/en(?=/|$)','',r) or ''
+    pages=set(_page_list())
+    if r and '/en'+r+'/' in pages: return '/en'+r+'/'
+    parts=[x for x in r.split('/') if x]
+    best,bs=None,0.0
+    want=_tok(' '.join(parts[-3:]))
+    if want:
+        for pg in pages:
+            have=_tok(pg)
+            sh=len(want&have)
+            if not sh: continue
+            sc=sh*10+(5 if _tok(parts[-1] if parts else '')&_tok(pg.rstrip('/').rsplit('/',1)[-1]) else 0)-len(have)*0.5
+            if sc>bs: best,bs=pg,sc
+    anc=None
+    for i in range(len(parts)-1,0,-1):                       # nearest parent page that exists (never just '/en/')
+        c='/en/'+'/'.join(parts[:i])+'/'
+        if c in pages: anc=c; break
+    leaf=_tok(parts[-1]) if parts else set()
+    if best and leaf and leaf<=_tok(best): return best       # a page that covers the whole last part of the address
+    return anc or best or '/en/'                             # else the nearest section, else the closest word match, else the landing page
 DEMO_BADGE=(b'<div id="mirror-demo-badge" style="position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:2147483000;'
             b'background:rgba(17,17,17,.82);color:#fff;font:600 11px/1 system-ui,sans-serif;padding:5px 10px;border-radius:12px;'
             b'pointer-events:none;letter-spacing:.2px;white-space:nowrap">Internal training demo \xe2\x80\x94 unofficial copy, not IG</div>')
@@ -114,8 +158,12 @@ class H(http.server.SimpleHTTPRequestHandler):
             for prefix,shell in SPA:
                 if path.startswith(prefix) and '.' not in os.path.basename(path.rstrip('/')) and os.path.isfile(os.path.join(ROOT,shell.lstrip('/'))):   # real files that are missing stay 404
                     self.path=shell; return super().do_GET()
-        # unknown page-like URL (no file extension) -> branded placeholder instead of bare 404
+        # unknown page-like URL (no file extension): a browser navigation goes to the closest related mirrored page (else the landing page); other requests keep a plain 404
         if not os.path.exists(fs) and '.' not in os.path.basename(path.rstrip('/')) and '/_ext/' not in path:
+            if 'text/html' in (self.headers.get('Accept') or '') and not path.startswith(('/en/myig/','/web-platform/')):
+                _t=_related_page(path)
+                if _t and _t!=path and _t!=path+'/':
+                    self.send_response(302); self.send_header('Location',_t); self.end_headers(); return
             data=open(os.path.join(ROOT,'_not-mirrored.html'),'rb').read()
             self.send_response(404); self.send_header('Content-Type','text/html; charset=utf-8')
             self.send_header('Content-Length',str(len(data))); self.end_headers(); self.wfile.write(data); return
