@@ -18,3 +18,4 @@ site/en/myig/demo/Z6G11D/
 
 # local Python environment
 .pylibs/
+/dist/

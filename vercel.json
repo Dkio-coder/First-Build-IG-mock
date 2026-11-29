@@ -1,12 +1,10 @@
 {
   "framework": null,
-  "buildCommand": null,
   "installCommand": null,
-  "outputDirectory": "site",
+  "buildCommand": "python3 tools/vercel_build.py",
+  "outputDirectory": "dist",
   "cleanUrls": false,
-  "trailingSlash": true,
-  "redirects": [
-    { "source": "/", "destination": "/en/", "permanent": false },
-    { "source": "/myig/:path*", "destination": "/en/", "permanent": false }
+  "rewrites": [
+    { "source": "/(.*)", "destination": "https://first-build-ig-mock-production.up.railway.app/$1" }
   ]
 }

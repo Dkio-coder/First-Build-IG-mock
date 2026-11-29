@@ -12,7 +12,7 @@ PY
 TIMING=${VT:+--virtual-time-budget=$VT}; TIMING=${TIMING:---timeout=${SHOT_AFTER:-40000}}
 N=$(wc -l </tmp/serve.log)
 UD="C:\\Users\\HP\\AppData\\Local\\Temp\\pdrv$RANDOM"
-timeout ${1:-90} "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe" --headless=new --disable-gpu --window-size=1440,900 --user-data-dir="$UD" ${SHOT:+--hide-scrollbars --run-all-compositor-stages-before-draw $TIMING --screenshot="$SHOT"} "http://localhost:8080${START:-/en/choose-account/select?mode=${MODE:-live}}" >/dev/null 2>&1
+timeout ${1:-90} "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe" --headless=new --disable-gpu --window-size=1440,900 --user-data-dir="$UD" ${SHOT:+--hide-scrollbars --run-all-compositor-stages-before-draw $TIMING --screenshot="$SHOT"} "${ORIGIN:-http://localhost:8080}${START:-/en/choose-account/select?mode=${MODE:-live}}" >/dev/null 2>&1
 cp /tmp/wp-index.keep $P
 powershell.exe -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | Where-Object { \$_.CommandLine -match 'AppData.Local.Temp.pdrv' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }" >/dev/null 2>&1
 sleep 2; rm -rf /mnt/c/Users/HP/AppData/Local/Temp/pdrv* 2>/dev/null

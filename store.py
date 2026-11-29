@@ -80,7 +80,8 @@ def _kwargs():
     hp, _, db = hostpart.partition('/')
     host, _, port = hp.partition(':')
     return dict(user=unquote(user), password=unquote(pw), host=host, port=int(port or 5432), dbname=db or 'postgres',
-                sslmode='prefer' if host in ('localhost', '127.0.0.1', '::1') else 'require', connect_timeout=30, prepare_threshold=None, autocommit=True)
+                sslmode=os.environ.get('DATABASE_SSLMODE') or ('prefer' if host in ('localhost', '127.0.0.1', '::1') else 'require'),
+                connect_timeout=30, prepare_threshold=None, autocommit=True)
 
 
 def _connect():

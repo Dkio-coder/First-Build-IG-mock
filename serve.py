@@ -72,6 +72,9 @@ def _mode_of(handler):
     return m.group(1) if m else None
 from urllib.parse import quote
 def _origin(handler):
+    po=os.environ.get('PUBLIC_ORIGIN','').strip().rstrip('/')        # set when another address (a proxy such as Vercel) is what visitors use
+    if po.startswith(('http://','https://')):
+        return po.split('://',1)[0],po.split('://',1)[1]
     host=(handler.headers.get('X-Forwarded-Host') or handler.headers.get('Host') or '').split(',')[0].strip()
     scheme=(handler.headers.get('X-Forwarded-Proto') or 'http').split(',')[0].strip()
     return scheme,host
@@ -96,7 +99,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             if not p.endswith('/') and not p.startswith('/en/myig/'): return super().send_head()      # MyIG pages are app routes: no redirect to '.../' (its router does not match that)
             fs=os.path.join(fs,'index.html')
         if fs.endswith('.html') and os.path.isfile(fs) and not p.startswith(NO_BADGE):
-            data=_rehost(open(fs,'rb').read(),p,self)
+            data=_rehost(open(fs,'rb').read(),p+'index.html' if p.endswith('/') else p,self)      # '/web-platform/' is served from its index.html
             i=data.rfind(b'</body>')
             extra=DEMO_BADGE
             data=data[:i]+extra+data[i:] if i>=0 else data+extra
