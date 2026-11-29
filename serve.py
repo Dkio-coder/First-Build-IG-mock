@@ -70,6 +70,22 @@ import re
 def _mode_of(handler):
     m=re.search(r'(?:^|;\s*)mirror_mode=(demo|live)\b',handler.headers.get('Cookie') or '')
     return m.group(1) if m else None
+from urllib.parse import quote
+def _origin(handler):
+    host=(handler.headers.get('X-Forwarded-Host') or handler.headers.get('Host') or '').split(',')[0].strip()
+    scheme=(handler.headers.get('X-Forwarded-Proto') or 'http').split(',')[0].strip()
+    return scheme,host
+def _is_local(host):
+    h=host.split(':')[0].lower()
+    return h in ('','localhost','127.0.0.1','[::1]')
+_REHOST=re.compile(r'^/web-platform/(index\.html|assets/(import-map-loader|vendor)-[0-9a-f]+\.js)$')
+def _rehost(data,p,handler):
+    """the platform was patched to know 'localhost' (hostname tables) and to call its API at http://localhost:8080; on any other address those names are swapped for the one in use"""
+    if not _REHOST.match(p): return data
+    scheme,host=_origin(handler)
+    if _is_local(host): return data
+    name=host.split(':')[0]
+    return data.replace(b'"localhost":',('"%s":'%name).encode()).replace(b'http%3A%2F%2Flocalhost%3A8080',quote('%s://%s'%(scheme,host),safe='').encode())
 NO_BADGE=('/onboarding-form','/_ext/','/fe-cob','/roadblocks')      # pages that load inside frames
 class H(http.server.SimpleHTTPRequestHandler):
     def send_head(self):
@@ -80,11 +96,15 @@ class H(http.server.SimpleHTTPRequestHandler):
             if not p.endswith('/') and not p.startswith('/en/myig/'): return super().send_head()      # MyIG pages are app routes: no redirect to '.../' (its router does not match that)
             fs=os.path.join(fs,'index.html')
         if fs.endswith('.html') and os.path.isfile(fs) and not p.startswith(NO_BADGE):
-            data=open(fs,'rb').read()
+            data=_rehost(open(fs,'rb').read(),p,self)
             i=data.rfind(b'</body>')
             extra=DEMO_BADGE
             data=data[:i]+extra+data[i:] if i>=0 else data+extra
             self.send_response(200); self.send_header('Content-Type','text/html; charset=utf-8'); self.send_header('Content-Length',str(len(data)))
+            self.end_headers(); return io.BytesIO(data)
+        if _REHOST.match(p) and os.path.isfile(fs) and not _is_local(_origin(self)[1]):         # JS tables that name the host: sent with the address in use
+            data=_rehost(open(fs,'rb').read(),p,self)
+            self.send_response(200); self.send_header('Content-Type','text/javascript; charset=utf-8'); self.send_header('Content-Length',str(len(data)))
             self.end_headers(); return io.BytesIO(data)
         return super().send_head()
     def guess_type(self,path):
@@ -169,4 +189,5 @@ class H(http.server.SimpleHTTPRequestHandler):
             self.send_header('Content-Length',str(len(data))); self.end_headers(); self.wfile.write(data); return
         return super().do_GET()
 socketserver.TCPServer.allow_reuse_address=True
-socketserver.ThreadingTCPServer(('',8080),H).serve_forever()
+PORT=int(os.environ.get('PORT') or 8080)              # hosting platforms hand the port over in $PORT
+socketserver.ThreadingTCPServer(('',PORT),H).serve_forever()

@@ -1,0 +1,8 @@
+{
+  "cleanUrls": false,
+  "trailingSlash": true,
+  "redirects": [
+    { "source": "/", "destination": "/en/", "permanent": false },
+    { "source": "/myig/:path*", "destination": "/en/", "permanent": false }
+  ]
+}
