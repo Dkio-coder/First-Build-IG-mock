@@ -405,11 +405,32 @@ def _feed(handler):
 # Settings (theme, deal settings, balance bar, ...): kept per visitor AND per account, so a choice made on the Live account never touches the Demo account.
 PREFS = {}                                  # (visitor, 'live' | 'demo', group) -> the preferences the visitor changed
 
+_PREFS_LOADED = set()
+_PREFS_LOCK = threading.Lock()
+
+def _load_prefs_once(sid):
+    """with a database: a visitor's saved settings are read back the first time they are needed after a start"""
+    if sid in _PREFS_LOADED:
+        return
+    with _PREFS_LOCK:
+        if sid in _PREFS_LOADED:
+            return
+        import store
+        if store.enabled() and store.valid_sid(sid):
+            try:
+                store.wait_ready(20)
+                for (mode, grp), data in store.load_prefs(sid).items():
+                    PREFS.setdefault((sid, mode, grp), data)
+            except Exception:
+                pass                                                      # unreadable: memory only; later changes are merged into what is stored
+        _PREFS_LOADED.add(sid)
+
 def _prefs(handler, method, path):
     m = re.match(r'^/usermanagement/preferences/([A-Za-z_]+)/?$', path)
     if not m or method not in ('GET', 'PUT', 'POST'):
         return False
     key = (getattr(_CTX, 'sid', 'anon'), _mode(), m.group(1))
+    _load_prefs_once(key[0])
     if method in ('PUT', 'POST'):
         n = int(handler.headers.get('Content-Length') or 0)
         try:
@@ -418,6 +439,8 @@ def _prefs(handler, method, path):
             j = {}
         if isinstance(j, dict):
             PREFS[key] = dict(PREFS.get(key, {}), **j)
+            import store
+            store.enqueue_pref(key[0], key[1], key[2], j)                  # kept in the database too (merged into what is stored)
     hit = lookup('GET', path, '')
     base = hit[1] if hit and isinstance(hit[1], dict) else {}
     return _send_json(handler, dict(base, **PREFS.get(key, {})))
@@ -641,7 +664,7 @@ def _trade(handler, method, path):
         _why = '' if _st['open'] else tradinghours.closed_message(_st, getattr(_CTX, 'tz', None))
         if not _why and method in ('POST', 'PUT') and req.get('epic'):                # the same stop / expiry rules as Demo, so the ticket answers alike on both accounts
             _why = tradesvc.validate(req, _details_for(req['epic']), what == 'workingorders') or ''
-        tradesvc.reject(sid, ref, _why or 'Trading is not available on the Live account in this training copy. Open the Demo account to place deals.')
+        tradesvc.reject(sid, ref, _why or 'Trading is not available on the Live account in this training copy. Open the Demo account to place deals.', persist=False)
         return _send_json(handler, {'dealReference': ref})
     if what == 'positions':
         if method == 'POST':

@@ -15,3 +15,6 @@ mock/unmatched.log
 
 # the account number of the author's own IG demo account (a folder name in the mirrored pages)
 site/en/myig/demo/Z6G11D/
+
+# local Python environment
+.pylibs/

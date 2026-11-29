@@ -11,12 +11,14 @@ Orders: Good till cancelled stays until filled or cancelled, Good till date and 
 What is NOT: spreads beyond the quoted bid/offer, overnight funding, commissions.
 """
 import re
+import sys
 import threading
 import time
 import uuid
 from datetime import datetime, timezone
 
 import pricesvc
+import store
 import tradinghours
 
 BLOCK_ORDERS_WHEN_CLOSED = True      # a working order is a new deal too: not accepted while the market is closed (set False to let orders wait for the open)
@@ -51,12 +53,64 @@ def _sweeper():
 threading.Thread(target=_sweeper, daemon=True).start()
 
 
+def _fresh(sid=None):
+    return {'cash': START_BALANCE, 'positions': [], 'orders': [], 'reports': {}, 'seq': 0, 'events': [], 'evseq': 0, 'trades': [], 'journal': [], 'sid': sid}
+
+
+_load_guard = threading.Lock()
+_load_locks = {}
+
+
+def _ensure(sid):
+    """make sure the visitor's account is in memory.  With a database it is loaded once, the first time the visitor appears after a start;
+    this runs outside the engine lock (a load can take a second) and only blocks other requests of the same visitor."""
+    if sid in BOOKS:
+        return
+    with _load_guard:
+        lk = _load_locks.setdefault(sid, threading.Lock())
+    with lk:
+        if sid in BOOKS:
+            return
+        b = None
+        if store.enabled() and not store.valid_sid(sid):                 # the shared fallback id and odd ids are not stored
+            b = _fresh(sid)
+            b['nopersist'] = True
+        elif store.enabled():
+            try:
+                store.wait_ready(20)
+                b = store.load(sid)
+            except Exception as e:                                       # the stored account cannot be read: work in memory and never write over it
+                sys.stderr.write('[store] could not load %s (%s): this account stays memory-only until restart\n' % (sid[:8], type(e).__name__))
+                b = _fresh(sid)
+                b['nopersist'] = True
+        b = b or _fresh(sid)
+        b['sid'] = sid
+        with _lock:
+            BOOKS.setdefault(sid, b)
+
+
 def book(sid):
+    if sid not in BOOKS:
+        _ensure(sid)
     with _lock:
-        b = BOOKS.get(sid)
-        if b is None:
-            b = BOOKS[sid] = {'cash': START_BALANCE, 'positions': [], 'orders': [], 'reports': {}, 'seq': 0, 'events': [], 'evseq': 0, 'trades': []}
-        return b
+        return BOOKS.setdefault(sid, _fresh(sid))
+
+
+def _jr(b, kind, **kw):
+    """a note for the database: something that happened (a close, an order ending, a cash entry)"""
+    kw['kind'] = kind
+    kw.setdefault('at', int(time.time() * 1000))
+    b.setdefault('journal', []).append(kw)
+
+
+def _cash(b, amount, kind, deal_id=None):
+    """change the funds and keep the ledger entry that explains it"""
+    b['cash'] += amount
+    _jr(b, 'ledger', ledger_kind=kind, amount=round(amount, 6), balance_after=round(b['cash'], 6), deal_id=deal_id)
+
+
+def _flush(sid, b):
+    store.enqueue(sid, b)
 
 
 # ----------------------------------------------------------------------------------------------- prices
@@ -143,7 +197,10 @@ def _log_trade(b, p):
 
 
 def sentiment(epic):
-    """long / short counts over every Demo account on this server: open positions now, and deals opened in the last hour / day / week / month"""
+    """long / short counts over every Demo account: open positions now, and deals opened in the last hour / day / week / month"""
+    stored = store.sentiment(epic)                                    # with a database: every visitor, not only those loaded on this server
+    if stored is not None:
+        return stored
     now = time.time()
     longs = shorts = 0
     windows = {'L1H': 3600, 'L24H': 86400, 'L7D': 7 * 86400, 'L1M': 30 * 86400}
@@ -198,10 +255,12 @@ def _event(b, kind, p, ch='OP'):
         body = _opu(p) if kind == 'Add' else {'openPosition': {'dealId': p['dealId'], 'epic': p['epic']}}
     b['events'].append({'seq': b['evseq'], 'ch': ch, 'kind': kind, 'body': body})
     del b['events'][:-200]
+    _jr(b, 'event', seq=b['evseq'], ch=ch, ev_kind=kind, body=body)
 
 
 def events(sid, since):
     """stream messages after `since` (since < 0: nothing, just the current position of the counter)"""
+    _ensure(sid)
     with _lock:
         b = book(sid)
         if since < 0:
@@ -210,23 +269,41 @@ def events(sid, since):
 
 
 # ----------------------------------------------------------------------------------------------- reports
-def _report(b, ref, status, direction=None, size=None, level=None, order_type='MARKET', rejection=None, deal_id=None):
+def _report(b, ref, status, direction=None, size=None, level=None, order_type='MARKET', rejection=None, deal_id=None, persist=True):
     content = {'dealReference': ref, 'reportType': 'EXECUTION' if not rejection else 'REJECTION', 'status': status, 'quantity': size,
                'reportData': {'status': {'value': status}, 'direction': {'value': direction}, 'quantity': {'value': size},
                               'orderLevel': {'value': level}, 'orderType': {'value': order_type}, 'dealId': deal_id}}
     if rejection:
         content['reportData']['rejectionMessage'] = {'rejectionReason': 'REJECTED', 'body': {'string': rejection}}
     b['reports'][ref] = {'content': content}
+    while len(b['reports']) > 300:                                       # the ticket reads a confirmation within seconds: old ones are not kept in memory
+        del b['reports'][next(iter(b['reports']))]
+    if persist:
+        _jr(b, 'report', ref=ref, report=b['reports'][ref])
+        if b.get('sid'):
+            store.enqueue(b['sid'], b)
 
 
-def reject(sid, ref, message):
+def reject(sid, ref, message, persist=True):
+    """persist=False: the refusal is only for the ticket (the Live account's 'not available' answer is not Demo data)"""
+    _ensure(sid)
     with _lock:
-        _report(book(sid), ref, 'REJECTED', rejection=message)
+        _report(book(sid), ref, 'REJECTED', rejection=message, persist=persist)
 
 
 def report(sid, ref):
+    """the confirmation of a deal: from memory, else from the database (after a restart, or a deal taken by another server copy)"""
+    _ensure(sid)
     with _lock:
-        return book(sid)['reports'].get(ref) or {'content': {'dealReference': ref, 'reportType': 'PENDING', 'status': 'PENDING', 'reportData': {}}}
+        r = book(sid)['reports'].get(ref)
+    if r is None:
+        stored = store.load_report(sid, ref)
+        if stored:
+            r = {'content': stored.get('content', stored)} if isinstance(stored, dict) else None
+            if r:
+                with _lock:
+                    book(sid)['reports'][ref] = r
+    return r or {'content': {'dealReference': ref, 'reportType': 'PENDING', 'status': 'PENDING', 'reportData': {}}}
 
 
 # ----------------------------------------------------------------------------------------------- deals
@@ -393,6 +470,7 @@ def open_position(sid, req, details, tz=None):
     limit = _level(req.get('limitLevel'))
     if limit is None and ld:
         limit = level + sign * ld * point
+    _ensure(sid)
     with _lock:
         b = book(sid)
         p = {'dealId': 'DIMIRR%05d' % (b['seq'] + 1), 'epic': epic, 'name': name, 'direction': direction, 'size': size, 'level': level,
@@ -409,12 +487,14 @@ def open_position(sid, req, details, tz=None):
         _log_trade(b, p)
         _event(b, 'Add', p)
         _report(b, ref, 'OPEN', direction, size, level, deal_id=p['dealId'])
+        _flush(sid, b)
     return ref
 
 
 def close_position(sid, req, tz=None):
     ref = req.get('dealReference') or ('V%s' % uuid.uuid4().hex[:15].upper())
     deal_id = req.get('dealId') or ((req.get('position') or {}).get('dealId'))
+    _ensure(sid)
     with _lock:
         b = book(sid)
         p = next((x for x in b['positions'] if x['dealId'] == deal_id), None)
@@ -432,19 +512,24 @@ def close_position(sid, req, tz=None):
         size = min(size, p['size'])
         price = _close_price(p)
         part = dict(p, size=size)
-        b['cash'] += _pnl_usd(part, price)
-        if size >= p['size'] - 1e-9:
+        pnl = _pnl_usd(part, price)
+        full = size >= p['size'] - 1e-9
+        _jr(b, 'closure', pos=dict(p), size=size, close_level=price, reason='MANUAL', pnl=pnl, premium=0, full=full)
+        _cash(b, pnl, 'POSITION_CLOSED', deal_id)
+        if full:
             b['positions'].remove(p)
             _event(b, 'Delete', p)
         else:
             p['size'] = round(p['size'] - size, 8)
             _event(b, 'Delete', p); _event(b, 'Add', p)               # partial close: the platform replaces the position
         _report(b, ref, 'CLOSED', 'SELL' if p['direction'] == 'BUY' else 'BUY', size, price, deal_id=deal_id)
+        _flush(sid, b)
     return ref
 
 
 def edit_position(sid, deal_id, req, details=None):
     ref = req.get('dealReference') or ('V%s' % uuid.uuid4().hex[:15].upper())
+    _ensure(sid)
     with _lock:
         b = book(sid)
         p = next((x for x in b['positions'] if x['dealId'] == deal_id), None)
@@ -480,6 +565,7 @@ def edit_position(sid, deal_id, req, details=None):
                 p['stopLevel'], p['stopType'], p['trailDist'], p['trailStep'] = st, ty, td, ts_
         _event(b, 'Delete', p); _event(b, 'Add', p)                   # the platform replaces the position with the edited one
         _report(b, ref, 'OPEN', p['direction'], p['size'], p['level'], deal_id=deal_id)
+        _flush(sid, b)
     return ref
 
 
@@ -496,6 +582,7 @@ def place_order(sid, req, details, tz=None):
     if err:
         reject(sid, ref, err)
         return ref
+    _ensure(sid)
     with _lock:
         b = book(sid)
         b['seq'] += 1
@@ -518,6 +605,7 @@ def place_order(sid, req, details, tz=None):
         b['orders'].append(o)
         _event(b, 'Add', o, 'WO')
         _report(b, ref, 'ACKNOWLEDGED', o['direction'], o['size'], o['level'], order_type=o['type'], deal_id=o['dealId'])
+        _flush(sid, b)
     return ref
 
 
@@ -537,17 +625,22 @@ def validate(req, details, working_order):
 
 
 def cancel_order(sid, deal_id):
+    _ensure(sid)
     with _lock:
         b = book(sid)
         gone = [o for o in b['orders'] if o['dealId'] == deal_id]
         b['orders'] = [o for o in b['orders'] if o['dealId'] != deal_id]
         for o in gone:
             _event(b, 'Delete', o, 'WO')
+            _jr(b, 'order_end', order=dict(o), status='CANCELLED')
+        if gone:
+            _flush(sid, b)
 
 
 def edit_order(sid, deal_id, req, details=None):
     """change a working order in place: level, stop / limit, stop type, expiry"""
     ref = req.get('dealReference') or ('V%s' % uuid.uuid4().hex[:15].upper())
+    _ensure(sid)
     with _lock:
         b = book(sid)
         o = next((x for x in b['orders'] if x['dealId'] == deal_id), None)
@@ -576,13 +669,16 @@ def edit_order(sid, deal_id, req, details=None):
         o.update(n)
         _event(b, 'Delete', o, 'WO'); _event(b, 'Add', o, 'WO')
         _report(b, ref, 'ACKNOWLEDGED', o['direction'], o['size'], o['level'], order_type=o['type'], deal_id=o['dealId'])
+        _flush(sid, b)
     return ref
 
 
 def sweep(sid):
-    """close positions whose stop / limit was reached, and fill working orders whose level was reached (checked whenever the book is read)"""
+    """close positions whose stop / limit was reached, move trailing stops, cancel expired orders and fill working orders whose level was reached"""
+    _ensure(sid)
     with _lock:
         b = book(sid)
+        changed = False
         for p in list(b['positions']):
             if not tradinghours.status(p['epic'])['open']:               # stops and limits wait for the market to open
                 continue
@@ -590,25 +686,38 @@ def sweep(sid):
             if not q:
                 continue
             px = q[0] if p['direction'] == 'BUY' else q[1]
-            _trail(b, p, px)
+            if _trail(b, p, px):
+                changed = True
             buy = p['direction'] == 'BUY'
             hit_stop = p['stopLevel'] is not None and ((buy and px <= p['stopLevel']) or (not buy and px >= p['stopLevel']))
             hit_lim = p['limitLevel'] is not None and ((buy and px >= p['limitLevel']) or (not buy and px <= p['limitLevel']))
+            if not (hit_stop or hit_lim):
+                continue
+            premium = 0.0
             if hit_stop:
+                reason = 'STOP'
                 if p.get('stopType') == 'GUARANTEED':                           # a guaranteed stop closes exactly at its level, for a premium
-                    b['cash'] += _pnl_usd(p, p['stopLevel']) - _premium_usd(p)
+                    fill, premium = p['stopLevel'], _premium_usd(p)
                 else:                                                           # a normal or trailing stop closes at the market: a gap or a fast move fills it past the level
-                    b['cash'] += _pnl_usd(p, px)
-            elif hit_lim:                                                       # a limit closes at its level, or better if the price has jumped past it
-                b['cash'] += _pnl_usd(p, max(px, p['limitLevel']) if buy else min(px, p['limitLevel']))
-            if hit_stop or hit_lim:
-                b['positions'].remove(p)
-                _event(b, 'Delete', p)
+                    fill = px
+            else:                                                               # a limit closes at its level, or better if the price has jumped past it
+                reason = 'LIMIT'
+                fill = max(px, p['limitLevel']) if buy else min(px, p['limitLevel'])
+            pnl = _pnl_usd(p, fill)
+            _jr(b, 'closure', pos=dict(p), size=p['size'], close_level=fill, reason=reason, pnl=pnl, premium=premium, full=True)
+            _cash(b, pnl, 'POSITION_CLOSED', p['dealId'])
+            if premium:
+                _cash(b, -premium, 'STOP_PREMIUM', p['dealId'])
+            b['positions'].remove(p)
+            _event(b, 'Delete', p)
+            changed = True
         now_ms = int(time.time() * 1000)
         for o in list(b['orders']):
             if o.get('expires') and now_ms >= o['expires']:                 # Good till date / Good for day ran out: the order cancels itself
                 b['orders'].remove(o)
                 _event(b, 'Delete', o, 'WO')
+                _jr(b, 'order_end', order=dict(o), status='EXPIRED')
+                changed = True
         for o in list(b['orders']):
             if not tradinghours.status(o['epic'])['open']:
                 continue
@@ -622,15 +731,20 @@ def sweep(sid):
                 _event(b, 'Delete', o, 'WO')
                 b['seq'] += 1
                 np_ = dict(o, dealId='DIMIRR%05d' % b['seq'], level=o['level'], created=int(time.time() * 1000))
+                _jr(b, 'order_end', order=dict(o), status='FILLED', filled_deal_id=np_['dealId'])
                 b['positions'].append(np_)
                 _log_trade(b, np_)
                 _event(b, 'Add', np_)
+                changed = True
+        if changed:
+            _flush(sid, b)
 
 
 # ----------------------------------------------------------------------------------------------- views
 def account(sid):
     """figures for the platform's / MyIG's account stream"""
     sweep(sid)
+    _ensure(sid)
     with _lock:
         b = book(sid)
         pnl = sum(_pnl_usd(p, _close_price(p)) for p in b['positions'])
@@ -685,3 +799,7 @@ def orders_view(sid, details_for):
             wd['createdDate'] = wd.pop('createdUTCDate')
             out.append({'workingOrderData': wd, 'marketData': d})
     return out
+
+
+# with a database (DATABASE_URL): connect in the background and bring back every visitor who still has open positions or working orders
+store.start(on_active=_ensure)
