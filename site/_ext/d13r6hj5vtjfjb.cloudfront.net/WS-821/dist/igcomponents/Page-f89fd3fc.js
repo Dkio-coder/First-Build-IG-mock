@@ -1,0 +1,2 @@
+class t{static getLocationHref(){return window.location.href}static setLocationHref(t){window.location.href=t}static getLocationSearch(){return window.location.search}static getLocationPathname(){return window.location.pathname}static getLocationHostname(){return window.location.hostname}static getQuerystring(e){return new RegExp(`[?&]+${e}=([^&$]*)`,"gi").test(t.getLocationHref())?RegExp.$1:""}}export{t as P};
+//# sourceMappingURL=Page-f89fd3fc.js.map

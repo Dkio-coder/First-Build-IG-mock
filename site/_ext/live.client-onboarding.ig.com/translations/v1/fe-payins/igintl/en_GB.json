@@ -1,0 +1,862 @@
+{
+  "header": {
+    "availToDeal": "Available to deal",
+    "headerText": "Deposit funds"
+  },
+  "landingPage": {
+    "depositMethodNames": {
+      "CARD": "Card",
+      "DEBIT_CARD": "Debit card",
+      "PAYPAL": "PayPal",
+      "BANK": "Bank",
+      "ACH": "ACH",
+      "WIRE_TRANSFER": "Wire transfer",
+      "BPAY_AND_BANK": "BPAY & Bank",
+      "PAY_NOW": "PayNow",
+      "FASTER_PAYMENTS_SYSTEM": "Faster Payment System (HKD only)",
+      "APPLE_PAY": "Apple Pay",
+      "BEST_RECEIVER": "振込入金（ベストレシーバー入金）",
+      "BANK_USD": "銀行振込み（米ドル口座専用)",
+      "QUICK_DEPOSIT": "クイック入金",
+      "FAST_BANK_TRANSFER": "Fast bank transfer",
+      "EDDA_BANK_DEPOSIT": "eDDA Bank Deposit",
+      "STABLE_COINS": "Deposit via Stablecoin (USDT Only)",
+      "EDDA": "Deposit via bank (eDDA)"
+    },
+
+    "mobileDepositMethodNames": {
+      "CARD": "Card",
+      "DEBIT_CARD": "Debit card",
+      "PAYPAL": "PayPal",
+      "BANK": "Manual bank transfer",
+      "ACH": "ACH",
+      "WIRE_TRANSFER": "Wire transfer",
+      "BPAY_AND_BANK": "BPAY & Bank",
+      "PAY_NOW": "PayNow",
+      "FASTER_PAYMENTS_SYSTEM": "FPS (HKD only)",
+      "APPLE_PAY": "Apple Pay",
+      "BEST_RECEIVER": "振込入金（ベストレシーバー入金）",
+      "BANK_USD": "銀行振込み（米ドル口座専用)",
+      "QUICK_DEPOSIT": "クイック入金",
+      "FAST_BANK_TRANSFER": "Fast bank transfer",
+      "EDDA_BANK_DEPOSIT": "eDDA Bank Deposit",
+      "STABLE_COINS": "Deposit via Stablecoin (USDT Only)",
+      "EDDA": "Deposit via bank (eDDA)"
+  },
+    "depositMethod": "Deposit method",
+    "cardLabel": "INSTANT (TYPICALLY MINUTES)",
+    "bankLabel": "STANDARD (1-3 WORKING DAYS)",
+    "depositInfo": "Deposits are processed during working days only.",
+    "transactionInfo": "All payments are subject to money laundering checks, so we may request additional information – we’ll contact you if so.",
+    "InfoBoxContent": {
+      "card": {
+        "title": "Card",
+        "detail": "Typically instant"
+      },
+      "fps": {
+        "title": "FPS",
+        "detail": "Typically within 1 business day"
+      },
+      "bank": {
+        "title": "Bank",
+        "detail": [
+          "Local Hong Kong Transfer: Same Day",
+          "International Transfer: 1-3 days"
+        ]
+      },
+      "stableCoins": {
+        "title": "Stablecoin",
+        "detail": "Typically instant"
+      },
+      "eddaBankDeposit": {
+        "title": "eDDA",
+        "detail": "Typically instant"
+      },
+      "bottomLine1": "All payments are subject to money laundering checks, so we may request additional information – we’ll contact you if so."
+    },
+    "recommendedLabel": "Recommended",
+
+    "BankLinkNotificationStatus":{
+      "active":"Your bank account is now linked and ready for fast transfers. You can add funds to your IG account anytime."
+    }
+  },
+  "infoBannerContent": {
+    "headerTitle":"Deposit with peace of mind",
+    "list":[
+      {
+        "title":"Advanced Security and Encryption",
+        "info":"All transactions are run through industry-leading payment systems to ensure security and safety of your money."
+      },
+      {
+        "title":"Segregated Client Money",
+        "info":"Your money is held in separate accounts to those used by IG for business activities in accounts at leading Australian and New Zealand banks."
+      },
+      {
+        "title":"Ring-fenced Client Assets",
+        "info":"Your money and assets are held under trustee arrangements meaning they are protected from creditors in the unlikely event that IG goes into liquidation."
+    },
+    {
+      "title":"Easy Withdrawals",
+      "info":"After completing all verification requirements you can send your money back to your nominated payment method quickly and easily: bank transfers usually within 3 business days and cards within 3-5 business days. From 30 days after your first trade you'll also be able to use PayPal."
+    }
+  ]
+},
+  "paypalPage": {
+    "titlePaypal": "Deposit funds - PayPal",
+    "titleSummary": "Deposit funds – summary",
+    "title": "PayPal",
+    "placeHolder": {
+      "amount": "",
+      "min": "Minimum"
+    },
+    "staticContent": "<label style=\"font-weight: 500\">Avoid delays</label><ul style=\"font-weight: 400; line-height: 20px; margin: 0; padding: 10px 0 0 18px\"><li>Check your name and billing address on PayPal match your IG account</li><li>We don’t accept deposits from business accounts</li><li>You can only link one PayPal account to your IG account</li></ul>",
+    "errorMsg": "Please add min amount",
+    "helpText": "Minimum deposit:",
+    "minLabel": "Min:",
+    "maxDeposit": "Maximum deposit is",
+    "fees": "No fees",
+    "btnText": "Pay With",
+    "amountLabel": "Amount",
+    "back": "Back",
+    "cancel": "Cancel",
+    "infoBoxContent": [
+      {
+        "title": "Duration",
+        "detail": "Typically instant",
+        "key": 0
+      },
+      {
+        "title": "Fee",
+        "detail": "None",
+        "key": 1
+      }
+    ],
+    "continue": "Continue",
+    "transacFee": {
+      "tooltipText": "Transaction fee",
+      "tooltipContentTitle": "Transaction fee",
+      "tooltipContentSubTitle": "The fee is in addition to your deposit amount.",
+      "feeCalculator": "Fee calculator",
+      "depositAmount": "Deposit amount",
+      "cardFee": "Paypal fee %",
+      "transactionFee": "Transaction fee",
+      "transactionTotal": "Transaction total"
+    }
+  },
+  "addCardBankPage": {
+    "title": "Card / Bank Details",
+    "titleSummary": "You can add up to five cards and one bank account.",
+    "cardSection": {
+      "title": "Cards",
+      "expireShort": "EXP.",
+      "editBtn": "Edit",
+      "addCardBtn": "Add Card",
+      "noCardsMessage": "You don't have any cards registered to this account."
+    },
+    "bankSection": {
+      "title": "Bank Details",
+      "addBankBtn": "Add Bank Details",
+      "editBtn": "Edit",
+      "noBankMessage": "You don't have any bank details registered to this account.",
+      "editBankPage": {
+        "props": {
+          "bankCountry": "Country",
+          "bankCurrency": "Currency",
+          "bankName": "Name of bank",
+          "bankAccountName": "Account holder",
+          "bankSortCode": "Sort code",
+          "bankAccountNumber": "Account number"
+        },
+        "hints": {
+          "countryHint": "(The country the account is held)",
+          "bankNameHint": "(e.g. HSBC)",
+          "accountHolderNameHint": "(e.g. John Smith)",
+          "sortCodeHint": "(must be 6 digits)",
+          "accountNumberHint": "must be between 6 and 8 digits long",
+          "accountNumberBottomHint": "(Full account number, no spaces or dashes)"
+        }
+      }
+    },
+    "buttons": {
+      "back": "Back",
+      "save": "Save",
+      "delete": "Delete"
+    }
+  },
+  "editCardPage": {
+    "title": "Card Details"
+  },
+  "stablecoinsPage": {
+    "titleAddCard": "Deposit funds - Pay with Stablecoin - (USDT only)",
+    "pageTitle": "Deposit funds - Pay with Stablecoin - (USDT only)",
+    "back": "Back",
+    "currency": "USDT",
+    "currencySelectTitle": "Select currency",
+    "currencySelectSubTitle": "Select how you'd like to fund your account.",
+    "checkboxLabel": "By continuing, you agree to send only USDT on the supported network.",
+    "proceedButton": "Proceed",
+    "cancelButton": "Cancel",
+    "tryAgainButton": "Try Again",
+    "errorText": "Error",
+    "commonErrorMessage": "Unable to connect to the payment service right now. Please try again later or choose another payment method.",
+    "infoBoxContent": {
+      "infoElements": [
+        {
+          "title": "Duration",
+          "detail": "Typically instant"
+        },
+        {
+          "title": "Fee",
+          "detail": "0.3%"
+        }
+      ],
+      "helpSupport": "For more info please see <a href='/en/help-and-support/deposits-and-withdrawals/deposits/how-do-i-deposit-funds-into-my-account' target='_blank'>help and support</a>"
+    },
+    "warningBoxContent": {
+      "bottomTitle": "Disclaimers",
+      "bottomList": [
+        "Only USDT deposits via Coinbase/Binance allowed.",
+        "Conversion rate may fluctuate slightly from 1:1"
+      ]
+    }
+  },
+
+  "cardPage": {
+    "titleAddCard": "Deposit funds - add card details",
+    "titleSavedCard": "Deposit funds - select card",
+    "titleSummary": "Deposit funds – summary",
+    "checkboxLabel": "I confirm I am the cardholder and my card's billing address matches my IG account address. I will only transfer my own funds to IG.",
+    "checkboxTooltipLabel": "What’s my IG account address?",
+    "checkboxTooltipBody": "You can find the address registered to your IG account by going to My IG > Settings > Personal details",
+    "securityCode": {
+      "securityLabel": "Security code",
+      "subLabel": "You can usually find this 3-digit number on the back of your card in the signature strip."
+    },
+    "cardTypeLabel": {
+      "ALL": "",
+      "DEBIT": "Debit card",
+      "CREDIT_MASTERCARD": "Credit Mastercard",
+      "CREDIT_VISA": "Credit Visa",
+      "CREDIT": "Credit card"
+    },
+    "back": "Back",
+    "selectCardLabel": "Select card",
+    "placeHolder": {
+      "amount": "",
+      "expiry": "MM / YY",
+      "cvv": "CVV",
+      "card": "0000 0000 0000 0000",
+      "min": "Minimum"
+    },
+    "form": {
+      "depositCurrency": "Deposit currency",
+      "depositCurrencySubLabel": "Deposits made using this card will be in this currency",
+      "amountInputLabel": "Deposit amount",
+      "amountInputError": "Error Message",
+      "cardNumLabel": "Card number",
+      "cardHolderName": "Name on card",
+      "expiryLabel": "Expiry date",
+      "cvvLabel": "Security code",
+      "depositBtn": "Deposit",
+      "cancelBtn": "Cancel",
+      "deleteBtn": "Delete",
+      "addNewCard": "Add new card",
+      "errorMsg": {
+        "currency": "Please select a currency",
+        "amount": "Please add min amount",
+        "cardNumber": "Please enter a valid card number",
+        "expireDate": "Please enter a valid expiry date",
+        "cvv": "Please enter a valid CVV2 number",
+        "agree": "Please agree",
+        "selectCard": "Please select card",
+        "holderNameError": "Please enter the name as printed on the card."
+      },
+      "transacFee": {
+        "tooltipText": "Transaction fee",
+        "tooltipContentTitle": "Transaction fee",
+        "tooltipContentSubTitle": "The fee is in addition to your deposit amount.",
+        "feeCalculator": "Fee calculator",
+        "depositAmount": "Deposit amount",
+        "cardFee": "Card fee %",
+        "transactionFee": "Transaction fee",
+        "transactionTotal": "Transaction total"
+      }
+    },
+    "minDepositLabel": "Minimum deposit:",
+    "cardLabel": "Card",
+    "addCardLabel": "Add card",
+    "cardSubLabel": "IG accepts Visa, Visa Electron and Mastercard. Corporate cards are not accepted.",
+    "amountLabel": "AMOUNT",
+    "currencyLabel": "CURRENCY",
+    "staticContent": "<label style=\"font-weight: 500; margin-bottom:10px; line-height:15px; display:block;\">Avoid delays</label><ul style=\"font-weight: 400; line-height: 15px; margin: 0; padding: 0 32px 0 25px; list-style-type: disc;\"><li>IG does not accept corporate, business, prepaid or third-party cards</li><li>  All funds must come from a bank account in your legal name</li></ul>",
+    "cardOptionLabel": "SELECT CARD",
+    "infoBoxContent": {
+      "duration": "Duration",
+      "instant": "Typically instant",
+      "fee": "Fee",
+      "noneLabel": "None",
+      "card": "Cards",
+      "helpSupport": "For more info please see <a href='/en/help-and-support/deposits-and-withdrawals/deposits/how-do-i-deposit-funds-into-my-account' target='_blank'>help and support</a>"
+    }
+  },
+  "paypalTransacFee": {
+    "tooltipText": "Transaction fee",
+    "tooltipContentTitle": "Transaction fee",
+    "tooltipContentSubTitle": "The fee is in addition to your deposit amount.",
+    "feeCalculator": "Fee calculator",
+    "depositAmount": "Deposit amount",
+    "cardFee": "Card fee %",
+    "transactionFee": "Transaction fee",
+    "transactionTotal": "Transaction total",
+    "continue": "Continue",
+    "errorMsg": "Please add min amount"
+  },
+  "paymentSummary": {
+    "depositReqDet": "Deposit request details",
+    "fee": "Fee",
+    "toAccount": "To account",
+    "fromAccount": "From account",
+    "amount": "Amount",
+    "amountDeposited": "Amount deposited",
+    "successMessage": "Your deposit request has been successfully processed.",
+    "failureMessage": "We couldn’t process your request",
+    "goToPlatform": "Go to Platform",
+    "close": "Close",
+    "goToWatchlist": "Go to watchlist",
+    "summary": "Deposit funds – summary",
+    "depositDetails": "Deposit details",
+    "mobile": {
+      "summary": "Summary"
+    },
+    "currencyInfo": "Conversion rate",
+    "amountInfo": "Amount to be received"
+  },
+  "isa": {
+    "errorMsg1": "You cannot deposit funds to your ISA account.",
+    "errorMsg2": "You’ve already deposited your full ISA allowance for this year :",
+    "errorBtnLbl": "Open platform",
+    "alertMsg1": "ISA deposit allowance:",
+    "alertMsg2": "You can still deposit:"
+  },
+  "trialTrading": {
+    "errorMsg1": "You cannot deposit funds to this account",
+    "errorMsg2": "You have reached your deposit allowance. Please email a copy of your utility bill or bank statement that shows your name and address to <br /> <a href='mailto:{{emailus}}'>{{emailus}}</a>",
+    "errorBtnLbl": "Email us",
+    "email": "accountopening@ig.com.sg",
+    "alertMsg1": "Trial trading deposit allowance:",
+    "alertMsg2": "You can still deposit:"
+  },
+  "bankPage": {
+    "metaTitle": "Fe-Payins - Bank Deposits",
+    "pageDescription": "IG | Bank deposit page",
+    "defaultCTAText": "Copy",
+    "copiedCTAText": "Copied",
+    "pageTitleBank": "Deposit funds - bank",
+    "back": "Back",
+    "alertText": "Log in to your bank, then use our details below to transfer funds.",
+    "depositCurrencyTitle": "Select a currency",
+    "leanInfoPopUp": {
+      "fastAndSecureDeposits": "Fast and secure deposits without delay",
+      "costEffectiveTransaction": "Cost effective transactions with no fees",
+      "linkBankAccount": "Link your bank accounts for hassle-free payments",
+      "infoHeader": "Welcome to fast bank transfers!",
+      "infoSubHeader": "Experience faster, seamless, and secure payments.",
+      "consent": "Your bank details are encrypted and never shared without your consent.",
+      "connectBankBtn": "Connect your bank"
+    },
+    "ChangeBankPopUp": {
+      "title": "Remove bank account?",
+      "description": "Are you sure you want to remove the currently linked account?",
+      "yesBtn": "Yes",
+      "cancelBtn": "Cancel"
+    },
+    "labelNames": {
+      "depositCurrency": "Select your deposit currency",
+      "accountName": "Account name",
+      "accountNumber": "Account number",
+      "iban": "IBAN",
+      "bicSwiftCode": "BIC/Swift",
+      "sortCode": "Sort code",
+      "depositReference": "Deposit reference",
+      "clientName": "Client name",
+      "clientIban": "Client IBAN",
+      "billerCode": "Biller code",
+      "bpayReference": "BPAY reference number",
+      "bankName": "Bank name",
+      "branchName": "Branch name",
+      "branchCode": "Branch code",
+      "routingNumber": "Routing number",
+      "bankAddress": "Bank address",
+      "igAddress": "IG address"
+    },
+    "infoBoxContent": {
+      "infoBoxElements": [
+        {
+          "title": "Duration",
+          "detail": [
+            "Local Hong Kong Transfer: Same Day",
+            "International Transfer: 1-3 days"
+          ],
+          "key": 0
+        },
+        {
+          "title": "Fee",
+          "detail": "None",
+          "key": 1
+        }
+      ],
+      "bottomLine": "We’ll send you a confirmation email once we’ve received your funds",
+      "bottomLineTasty": "We will convert this to USD for your account balance as appropriate."
+    },
+    "warningBoxContent": {
+      "bottomLine": "Make sure your money can reach your account directly.",
+      "bottomTitle": "Avoid delays",
+      "bottomList": [
+        "Deposits must be made from a bank account registered in the same name as your IG account.",
+        "You must include your account ID as the deposit reference."
+      ]
+    },
+    "mobile": {
+      "pageTitle": "Manual bank transfer",
+      "labelNames": {
+        "depositCurrency": "Currency",
+        "depositReference": "Reference"
+      },
+      "helpText": {
+        "accountHolderInfo": "Bank transfers must come from the account of",
+        "depositReference": "You must include your account ID as the deposit reference"
+      },
+      "info": {
+        "textOne": "We’ll send you a confirmation email once we’ve received your funds",
+        "textTwo": "We cannot accept payments in cash due to money laundering regulations."
+      },
+      "igOneInfo": {
+        "textOne": "We’ll send you a confirmation email once we’ve received your funds",
+        "textTwo": "Deposit in SGD only and we’ll take care of the rest."
+      },
+      "stickyFooter": [
+        {
+          "title": "Duration",
+          "detail": [
+            "Local Hong Kong Transfer: Same Day",
+            "International Transfer: 1-3 days"
+          ],
+          "key": 0
+        },
+        {
+          "title": "Fees",
+          "detail": "No fees",
+          "key": 1
+        }
+      ]
+    }
+  },
+  "eddaBankDepositPage": {
+    "metaTitle": "Fe-Payins - eDDA Bank Deposit",
+    "pageDescription": "IG | eDDA bank deposit page",
+    "pageTitle": "eDDA Bank Deposit",
+    "displayPageTitle": "Deposit via bank (eDDA)",
+    "error": "Something went wrong. Please try again.",
+    "back": "Back",
+    "bankSetup": {
+      "title": "Set up bank authorization",
+      "contactUsLink": "contact us",
+      "warningMessage": "We'll use your HKID number on file and the bank details you provide to create this authorization. If it's outdated, please {contactUs} before proceeding.",
+      "branchCodeLabel": "Branch code",
+      "branchCodePlaceholder": "Enter your 3-digit branch code",
+      "accountNumberLabel": "Account number",
+      "accountNumberPlaceholder": "Enter your HK bank account number",
+      "bicNumberLabel": "BIC number / SWIFT code",
+      "bicNumberPlaceholder": "Enter BIC number / SWIFT code",
+      "continueButton": "Confirm",
+      "cancelButton": "Cancel",
+      "branchCodeHint": "The 3-digit branch code of your bank, shown on your statement or cheque book after the bank code.",
+      "branchCodeErrorLength": "Branch code must be exactly 3 digits.",
+      "branchCodeErrorPattern": "Branch code must contain only numbers.",
+      "accountHint": "The part of your account number that follows the branch code. Note: It should not be a credit card account.",
+      "accountErrorLength": "Account number must be 6 to 9 digits.",
+      "accountErrorPattern": "Account number must contain only numbers.",
+      "bicHint": "BIC/SWIFT code, where you Bank account is opened.",
+      "bicErrorLength": "BIC number / SWIFT code must be between 1 and 11 characters.",
+      "bicErrorPattern": "BIC number / SWIFT code must contain only letters and numbers."
+    },
+    "linkedBankAccount": {
+      "header": "LINKED BANK ACCOUNT",
+      "bankLabel": "BIC number / SWIFT code",
+      "accountNumberLabel": "Acc number",
+      "statusLabel": "Status",
+      "statusLinked": "Linked",
+      "unlinkButton": "Unlink eDDA bank account",
+      "reasonLabel": "Reason",
+      "rejectReasons": {
+        "nameMismatch": "The name on your bank account does not match the name on your IG account. Please check it and try again.",
+        "nameIdMismatch": "The name and ID number on your bank account do not match the details on your IG account. Please check them and try again.",
+        "idInvalid": "The ID number on your bank account does not match the one on your IG account. Please check it and try again.",
+        "accountNumberInvalid": "This account number is not valid for the bank you selected. Please check it and try again.",
+        "accountNotFound": "Your bank could not find this account. Please check the account number and BIC, or use a different account.",
+        "accountClosed": "This bank account is closed. Please use a different account.",
+        "accountTypeNotSupported": "This type of bank account cannot be used for direct debit. Please use a different account.",
+        "notConfirmedInTime": "Your bank did not receive your approval in time. Please try again and approve the request in your banking app.",
+        "alreadyLinked": "This bank account is already linked. Please refresh, or contact us if the problem continues.",
+        "declinedByBank": "Your bank declined this request. Please contact your bank to find out why."
+      }
+    },
+    "unlinkPopup": {
+      "title": "Unlink eDDA bank account",
+      "descriptionLine1": "Unlinking cancels the eDDA direct debit authorisation set up with your bank.",
+      "descriptionLine2": "We'll send the cancellation request to your bank. It may take a short while to complete.",
+      "confirmButton": "Confirm unlink"
+    },
+    "unlinkPending": {
+      "title": "Unlink requested",
+      "message": "We've sent your request to unlink this bank account. It may take a short while for your bank to confirm the cancellation.",
+      "doneButton": "Done"
+    },
+    "amount": {
+      "header": "Amount",
+      "minText": "Min:",
+      "depositBtn": "Deposit",
+      "cancelBtn": "Cancel",
+      "doneBtn": "Done"
+    },
+    "infoBoxContent": {
+      "list": [
+        {
+          "title": "Duration",
+          "detail": "Typically instant",
+          "key": 0
+        },
+        {
+          "title": "Fee",
+          "detail": "None",
+          "key": 1
+        }
+      ],
+      "helpSupport": "For more info please see <a href='/en/help-and-support/deposits-and-withdrawals/deposits' target='_blank' style='color: #206EB4;'>help and support</a>",
+      "disclaimersTitle": "Disclaimers",
+      "disclaimersList": [
+        "Some banks approve instantly. Others may take 1-2 business days.",
+        "No money will move until you approve.",
+        "Deposits must be made from a bank account registered in the same name as your IG account"
+      ]
+    },
+    "bankSetupStatus": {
+      "successMessage": "Your bank account has been successfully linked and verified. You can now proceed with your deposit transactions.",
+      "waitingMessage": "We've sent your authorisation request to your bank. Please approve it in your bank app to continue.",
+      "errorMessage": "Authorization not approved. Your bank didn't approve this authorization request. You can try again by tapping the button below or by re-entering your bank account details.",
+      "depositButton": "Deposit",
+      "doneButton": "Done",
+      "refreshButton": "Refresh status",
+      "tryAgainButton": "Try again",
+      "useAnotherMethodButton": "Use another method"
+    }
+  },
+  "fastBankTransferPage": {
+    "metaTitle": "Fast bank transfer",
+    "pageDescription": "IG | Fast bank transfer page",
+    "defaultCTAText": "Copy",
+    "copiedCTAText": "Copied",
+    "pageTitleBank": "Fast bank transfer",
+    "pageTitle": "Fast Bank Transfer",
+    "back": "Back",
+    "cancelBtn": "Cancel",
+    "closeBtn": "Close",
+    "changeAccountBtn": "Remove bank account",
+    "proceedBtn": "Proceed",
+    "alertText": "Log in to your bank, then use our details below to transfer funds.",
+    "depositCurrencyTitle": "Select a currency",
+    "selectAccount":"Please select a bank account",
+    "labelNames": {
+      "bankTitle": "Select a bank to link",
+      "selectBank": "Select bank",
+      "depositCurrency": "Select your deposit currency",
+      "accountName": "Account name",
+      "accountNumber": "Account number",
+      "iban": "IBAN",
+      "bicSwiftCode": "BIC/Swift",
+      "sortCode": "Sort code",
+      "depositReference": "Deposit reference",
+      "clientName": "Client name",
+      "clientIban": "Client IBAN",
+      "billerCode": "Biller code",
+      "bpayReference": "BPAY reference number",
+      "bankName": "Bank name",
+      "branchName": "Branch name",
+      "branchCode": "Branch code",
+      "routingNumber": "Routing number",
+      "bankAddress": "Bank address",
+      "igAddress": "IG address"
+    },
+    "fastBankTransferPageInfoBoxContent": {
+      "list": [
+        {
+          "title": "Duration",
+          "detail": "Typically instant",
+          "key": 0
+        }
+      ],
+      "helpSupport": "For more info please see <a href='/ae/help-and-support/deposits-and-withdrawals/deposits' target='_blank'>help and support</a>",
+      "bottomLine": "We’ll send you a confirmation email once we’ve received your funds",
+      "bottomLineTasty": "We will convert this to USD for your account balance as appropriate."
+    },
+    "warningBoxContent": {
+      "bottomTitle": "Credit accounts",
+      "bottomList": [
+        "We do not accept payments from credit accounts due to regulatory issues."
+    ]
+    },
+    "delayBoxContent": {
+      "bottomTitle": "Note:",
+      "bottomList": [
+        "Some banks may require additional time to process larger deposits."
+      ]
+    },
+    "tryAgain": "Try again",
+    "mobile": {
+      "pageTitle": "Fast bank transfer",
+      "helpText": {
+        "accountHolderInfo": "Bank transfers must come from the account of",
+        "depositReference": "You must include your account ID as the deposit reference"
+      },
+      "info": {
+        "textOne": "We’ll send you a confirmation email once we’ve received your funds",
+        "textTwo": "We cannot accept payments in cash due to money laundering regulations."
+      },
+      "stickyFooter": [
+        {
+          "title": "Duration",
+          "detail": "1-3 working days",
+          "key": 0
+        },
+        {
+          "title": "Fees",
+          "detail": "No fees",
+          "key": 1
+        }
+      ]
+    },
+    "depositFunds": "Deposit Funds",
+    "loadingBanks": "Loading banks...",
+    "goBackBtn": "Go back to platform",
+    "BankLinkNotificationStatus":{
+      "coolOff":"Your bank account is being reviewed and should be approved within a few hours.  We're also verifying your account name to match your IG profile. We'll notify you as soon as your account is ready to use.",
+      "sdkError":"Something went wrong. Please try again.",
+       "customerApiError": "Unable to connect to your bank. Please try again.",
+      "paymentIntentError": "Unable to process payment. Please try again."
+    },
+    "cbuaeRegulationNotification": "Fast Bank Transfers are changing due to new CBUAE regulations and banks will be updated over the coming weeks. Once updated, Fast Bank Transfers will support AED only and accounts will need to be relinked.",
+    "BankReLinkNotificationUSD": "Due to regulatory changes, some banks no longer support USD via Faster Payments. Link a new bank (for a limited time) or transfer USD directly from your banking application.",
+    "BankReLinkNotificationAED": "Due to regulatory changes, you may need to relink your bank to continue using Faster Payments in AED. This only takes a moment..",
+    "paymentSuccess": "Your payment was successful! We’re processing it now, your funds will be allocated shortly.",
+    "changeBank": "Change bank",
+    "depositFrom": "Deposit from",
+    "reLinkBank": "Re-link bank"
+  },
+  "applePayPage": {
+    "title": "Apple Pay",
+    "currencyLabel": "Currency",
+    "staticContent": "<label style=\"font-weight: 500\">Avoid delays</label><ul style=\"font-weight: 400; line-height: 20px; margin: 0; padding: 10px 0 0 18px\"><li>IG does not accept corporate, business, prepaid or third-party cards</li><li>All funds must come from a bank account in your legal name</li></ul>",
+    "buttonText": "Pay with",
+    "footerContent": [
+      {
+        "title": "Duration",
+        "detail": "Typically instant",
+        "key": 0
+      },
+      {
+        "title": "Fees",
+        "detail": "No fees",
+        "key": 1
+      }
+    ],
+    "amountLabel": "Amount",
+    "minDepositError": "Minimum deposit is",
+    "minDepositHelptext": "Minimum deposit:",
+    "genericErrorMsg": "Sorry we are having technical issues, please try later.",
+    "cardTypeLabel": {
+      "DEBIT": "Debit card",
+      "CREDIT_MASTERCARD": "Credit Mastercard",
+      "CREDIT_VISA": "Credit Visa",
+      "CREDIT": "Credit card"
+    },
+    "surchargeNoFees": "No fees"
+  },
+  "fasterPaymentsPage": {
+    "metaTitle": "IG - Faster Payments Page",
+    "pageDescription": "IG | Faster payments page",
+    "pageTitle": "Deposit funds - Faster Payments System",
+    "subTitle": "Your FPS details",
+    "title": "Faster Payment System",
+    "labelNames": {
+      "proxyId": "Proxy ID",
+      "depositReference": "Deposit reference"
+    },
+    "proxyID": "fps@ig.com",
+    "back": "Back",
+    "defaultCTAText": "Copy",
+    "copiedCTAText": "Copied",
+    "infoBoxContent": {
+      "infoBoxElements": [
+        {
+          "title": "Duration",
+          "detail": "Typically within 1 business day",
+          "key": 0
+        },
+        {
+          "title": "Fee",
+          "detail": "None",
+          "key": 1
+        }
+      ],
+      "bottomLine1": "FPS is only available for HK bank account holders",
+      "bottomLine2": "We’ll send you a confirmation email once we’ve received your funds"
+    },
+    "staticContent": "<label style=\"font-weight: 500\">Avoid delays</label><ul style=\"font-weight: 400; line-height: 20px; margin: 0; padding: 10px 0 0 18px\"><li>IG does not accept corporate, business, prepaid or third-party cards</li><li>All funds must come from a bank account in your legal name</li></ul>",
+    "warningBoxContent": {
+      "bottomLine": "Make sure your money can reach your account directly.",
+      "bottomTitle": "Avoid delays",
+      "bottomList": [
+        "Deposits must be made from a bank account registered in the same name as your IG account.",
+        "You must include your account ID as the deposit reference."
+      ]
+    }
+  },
+  "paypalLandingPage": {
+    "titlePaypal": "Deposit funds - PayPal",
+    "titleSummary": "Deposit funds – summary"
+  },
+  "cardPageInfoBoxContent": {
+    "list": [
+      {
+        "title": "Duration",
+        "detail": "Typically instant",
+        "key": 0
+      },
+      {
+        "title": "Fee",
+        "key": 1
+      },
+      {
+        "title": "Cards",
+        "key": 2
+      }
+    ],
+    "bottomTitle": "Avoid delays",
+    "bottomLine3": "For more info please see",
+    "helpSupport": "<a href='/en/help-and-support/deposits-and-withdrawals/deposits/how-do-i-deposit-funds-into-my-account' target='_blank'>help and support</a>",
+    "bottomList": [
+      "IG does not accept corporate, business or third-party cards.",
+      "All funds must come from a bank account in your legal name."
+    ]
+  },
+  "proofOfPaymentPage": {
+    "metaTitle": "Fe-Payins - Proof Of Payment",
+    "pageDescription": "IG | Proof Of Payment page",
+    "title": "Proof of payment",
+    "youShouldKnow": {
+      "title": "Things you should know",
+      "content": [
+        "We need valid evidence of your bank transfer. The funds can then be applied to your account as a credit. Subject to approval.",
+        "Credits cannot be withdrawn or moved to linked accounts until the funds arrive in our bank. This usually takes between 1 - 3 working days",
+        "Documents are manually reviewed by our team (Sunday21.30 GMT to Friday 22: 00 GMT)"
+      ]
+    },
+    "citLimitsContent": {
+      "header": "CIT limits",
+      "newBadge": "New",
+      "content": {
+        "list": [
+          "You can only have one CIT open at a time. To open a new CIT, your existing one must be settled first.",
+          "A default limit of 100,000 GBP or equivalent applies per CIT."
+        ],
+        "info": ""
+      }
+    },
+
+    "doContent": {
+      "header": "Do's",
+      "content": {
+        "list": [
+          "Payment reference matches ",
+          "Check the funds have not already been credited to your account",
+          "Ensure that your proofs meet all the evidence requirements"
+        ],
+        "info": "This can be a screenshot",
+        "seeExample": {
+          "title": "EXAMPLE",
+          "info": "SEE EXAMPLE"
+        }
+      }
+    },
+    "dontContent": {
+      "header": "Don'ts",
+      "content": {
+        "list": [
+          "Fund from an account in another person's name",
+          "Provide evidence in an editable format",
+          "Use to cover Saturday and Sunday trading"
+        ],
+        "info": "We recommend card payments where possible."
+      }
+    },
+    "formInfo": {
+      "header": "Proof of payment upload",
+      "amountPlaceholder": "Payment amount",
+      "receiptPlaceholder": "Receipt number",
+      "minInfo": "minimum",
+      "submitButton": "Submit",
+      "userInfo": "Proof of Payment can only be submitted in the same currency as your IG account. If you wish to submit a proof of payment in a different currency, please contact us",
+      "uploadText": "ATTACH IMAGE OF RECEIPT",
+      "removeText": "REMOVE",
+      "fileAttached": "File Attached",
+      "fileUserInfo": "There might be a delay in funds being credited to your account. If you are on a margin call, we recommend card payments to your account, where possible."
+    },
+  "summary": {
+      "title": "Proof of payment",
+      "header": "We received your proof of payment",
+      "close": "Close",
+      "summaryInfo": [
+        "Receipts are usually processed within 1 hour. (Sunday 21: 30 GMT to Friday 22: 00 GMT)",
+        "We'll email you when this is complete."
+      ],
+      "buttonText": "BACK TO ADD FUNDS"
+    },
+    "nonCitInfo":{
+      "info":"Sorry, Proof of Payments facility will become available within 24 hours of your first trade."
+    }
+  },
+  "currencyConversion": {
+    "title": "Conversion rate",
+    "totalText": "Total",
+    "tooltipContent": {
+      "lineOne": "This will be inclusive of any applicable conversion fees and charges. Please",
+      "lineTwo": " see here",
+      "lineThree": " for more detail.",
+      "url": "/"
+    }
+  },
+  "tastyNewCardCheckBoxLabel": {
+    "title": "I confirm the following:",
+    "infoList":[
+      "I am the cardholder and my card's billing address matches my IG account address.",
+      "I will only transfer my own funds to IG.",
+      "I understand that the final amount in USD may differ from the indicative  amount."
+    ]
+  },
+  "tastySavedCardCheckBoxLabel": {
+    "checkboxInfo":"I understand that the final amount in GBP may differ from the indicative amount.",
+    "tooltipInfo": "Currency pairs fluctuate therefore the final rate used will be calculated at the point of confirmation. "
+  },
+  "tastySummary": "Final amount in USD may differ from the indicative amount.",
+  "demoDeposit": {
+    "amount": "Amount",
+    "deposit": "Deposit",
+    "increaseYourDemoBalance1": "You can increase your demo account balance to a maximum of",
+    "increaseYourDemoBalance2": "in virtual funds.",
+    "depositAFurther1": "You can currently deposit a further:",
+    "depositEnterMaximumAmount": "Enter maximum amount",
+    "messageDepositValidAmount": "Please enter a valid amount",
+    "successMessage": "Funds Deposited",
+    "failureMessage": "Sorry, your deposit request was unsuccessful. Please try again, or contact our helpdesk on {helpDeskNumber} if the issue persists."
+  }
+}

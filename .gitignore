@@ -1,0 +1,26 @@
+# secrets and local configuration: never committed
+.env
+.env.*
+!.env.example
+
+# recordings of the real site (session tokens and account details inside) and their salvaged copies
+*.har
+
+# generated / local
+__pycache__/
+*.pyc
+*.log
+mock/unmatched.log
+.DS_Store
+
+# the account number of the author's own IG demo account (a folder name in the mirrored pages)
+site/en/myig/demo/Z6G11D/
+
+# local Python environment
+.pylibs/
+/dist/
+
+# source images supplied for the welcome email (the prepared copies live in site/_ext/mirror.local/email/); the sample screenshot shows a person's name
+/Screenshot*.png
+/b214293c-*.png
+/rendition-1200*.webp

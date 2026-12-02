@@ -1,0 +1,10 @@
+{
+  "framework": null,
+  "installCommand": null,
+  "buildCommand": "python3 tools/vercel_build.py",
+  "outputDirectory": "dist",
+  "cleanUrls": false,
+  "rewrites": [
+    { "source": "/(.*)", "destination": "https://first-build-ig-mock-production.up.railway.app/$1" }
+  ]
+}

@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Withdraw funds</title>
+<style>
+  :root{--ink:#1a1a1a;--mute:#5b6770;--line:#dfe3e6;--blue:#0c64e8;--ok:#0a7d3b;--wait:#9a6a00;--err:#b3261e;--bg:#fff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Helvetica Neue",Arial,sans-serif;padding:24px 28px 40px}
+  h1{font-size:24px;margin:0 0 6px;font-weight:600}
+  h2{font-size:17px;margin:0;font-weight:600}
+  p.lead{margin:0 0 22px;color:var(--mute);max-width:620px}
+  .note{background:#f2f6fd;border:1px solid #cfe0fb;border-radius:6px;padding:12px 14px;margin:0 0 24px;max-width:620px;font-size:14px}
+  .card{border:1px solid var(--line);border-radius:8px;margin:0 0 18px;max-width:620px}
+  .card .hd{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .badge{font-size:12px;font-weight:600;padding:3px 9px;border-radius:12px;white-space:nowrap}
+  .b-ok{background:#e4f4ea;color:var(--ok)} .b-wait{background:#fdf1d6;color:var(--wait)} .b-off{background:#eceff1;color:var(--mute)}
+  .body{padding:16px}
+  .body p{margin:0 0 12px;color:var(--mute);font-size:14px}
+  .row{margin:0 0 14px}
+  label{display:block;font-size:13px;font-weight:600;margin:0 0 5px}
+  input[type=text],input[type=number]{font:inherit;width:100%;max-width:260px;padding:9px 10px;border:1px solid #b9c2c9;border-radius:4px}
+  input:focus{outline:2px solid var(--blue);outline-offset:1px}
+  button{font:inherit;font-weight:600;color:#fff;background:var(--blue);border:0;border-radius:4px;padding:10px 18px;cursor:pointer}
+  button.secondary{color:var(--blue);background:#fff;border:1px solid var(--blue)}
+  button:disabled{opacity:.5;cursor:default}
+  button+button{margin-left:8px}
+  small{color:var(--mute)}
+  .msg{margin-top:12px;font-size:14px;border-radius:6px;padding:10px 12px}
+  .msg.err{background:#fbe9e7;color:var(--err)} .msg.ok{background:#e4f4ea;color:var(--ok)}
+  .figure{font-size:22px;font-weight:700}
+  .setup{margin-top:14px;padding-top:14px;border-top:1px dashed var(--line)}
+  #qr{margin:10px 0;width:176px;height:176px;background:#fafbfc;border:1px solid var(--line);border-radius:6px;display:flex;align-items:center;justify-content:center}
+  .key{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#f2f3f5;padding:6px 8px;border-radius:4px;letter-spacing:1px;display:inline-block}
+  .hide{display:none}
+  a.link{color:var(--blue);font-size:13px;cursor:pointer}
+</style></head><body>
+
+<h1>Withdraw funds</h1>
+<p class="lead">Move funds out of your Live account.</p>
+<div class="note"><b>Internal training demo.</b> No real money moves. The two-factor authentication below is the real TOTP standard used by
+Google Authenticator, Authy and Microsoft Authenticator — scanning the code really does work with those apps — but this account and its
+funds are entirely virtual.</div>
+
+<div class="card"><div class="hd"><h2>Available to withdraw</h2></div><div class="body">
+  <div class="figure" id="avail">$–</div>
+</div></div>
+
+<div class="card"><div class="hd"><h2>Two-factor authentication</h2><span class="badge" id="tfa-badge">–</span></div><div class="body">
+  <p id="tfa-copy">Checking...</p>
+
+  <div id="tfa-off">
+    <button id="btn-setup">Set up two-factor authentication</button>
+  </div>
+
+  <div id="tfa-setup" class="setup hide">
+    <p>Scan this into Google Authenticator, Authy, Microsoft Authenticator or a similar app, or enter the key by hand.</p>
+    <div id="qr"><small>Loading…</small></div>
+    <p><small>Setup key</small><br><span class="key" id="setup-key">–</span></p>
+    <div class="row">
+      <label for="setup-code">Code from your app</label>
+      <input type="text" id="setup-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456">
+    </div>
+    <button id="btn-confirm-setup">Activate</button>
+    <button class="secondary" id="btn-cancel-setup">Cancel</button>
+    <div id="setup-msg"></div>
+  </div>
+
+  <div id="tfa-on" class="hide">
+    <a class="link" id="btn-deactivate">Turn off two-factor authentication</a>
+  </div>
+</div></div>
+
+<div class="card"><div class="hd"><h2>Withdraw</h2></div><div class="body">
+  <div class="row">
+    <label for="amount">Amount (USD)</label>
+    <input type="number" id="amount" min="0.01" step="0.01" placeholder="0.00">
+  </div>
+  <button id="btn-withdraw">Withdraw</button>
+
+  <div id="code-step" class="setup hide">
+    <p>Enter the current code from your authenticator app to finish withdrawing <b id="code-amount"></b>.</p>
+    <div class="row">
+      <label for="wd-code">Code from your app</label>
+      <input type="text" id="wd-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456">
+    </div>
+    <button id="btn-confirm-withdraw">Confirm withdrawal</button>
+    <button class="secondary" id="btn-cancel-withdraw">Cancel</button>
+  </div>
+  <div id="withdraw-msg"></div>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  function money(n) { return '$' + Number(n || 0).toFixed(2); }
+  function msg(el, text, ok) { el.className = 'msg ' + (ok ? 'ok' : 'err'); el.textContent = text; }
+  function clearMsg(el) { el.className = ''; el.textContent = ''; }
+
+  function api(path, body) {
+    return fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
+      .then(function (r) { return r.json(); });
+  }
+
+  var tfaActive = false;
+
+  function refreshFunds() {
+    fetch('/_mirror/account', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+      var live = d.live || {}; $('avail').textContent = money(live.available);
+    }).catch(function () {});
+  }
+
+  function refreshTfa() {
+    fetch('/_mirror/2fa/status', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+      tfaActive = !!d.active;
+      $('tfa-off').classList.toggle('hide', tfaActive);
+      $('tfa-on').classList.toggle('hide', !tfaActive);
+      $('tfa-setup').classList.add('hide');
+      if (tfaActive) {
+        $('tfa-badge').className = 'badge b-ok'; $('tfa-badge').textContent = 'Active';
+        $('tfa-copy').textContent = 'A code from your authenticator app is needed to withdraw funds.';
+      } else {
+        $('tfa-badge').className = 'badge b-off'; $('tfa-badge').textContent = 'Not set up';
+        $('tfa-copy').textContent = 'Withdrawals do not ask for a code until you set this up.';
+      }
+    }).catch(function () {
+      $('tfa-badge').className = 'badge b-off'; $('tfa-badge').textContent = 'Unknown'; $('tfa-copy').textContent = 'Could not check the status.';
+    });
+  }
+
+  $('btn-setup').addEventListener('click', function () {
+    api('/_mirror/2fa/activate/start').then(function (d) {
+      $('setup-key').textContent = d.secret || '–';
+      $('tfa-setup').classList.remove('hide');
+      $('qr').innerHTML = '';
+      try { new QRCode($('qr'), { text: d.otpauthUri, width: 160, height: 160, correctLevel: QRCode.CorrectLevel.M }); }
+      catch (e) { $('qr').innerHTML = '<small>QR code unavailable — use the setup key</small>'; }
+      $('setup-code').value = ''; clearMsg($('setup-msg')); $('setup-code').focus();
+    });
+  });
+
+  $('btn-cancel-setup').addEventListener('click', function () { $('tfa-setup').classList.add('hide'); });
+
+  $('btn-confirm-setup').addEventListener('click', function () {
+    var code = $('setup-code').value;
+    api('/_mirror/2fa/activate/confirm', { code: code }).then(function (d) {
+      if (d.ok) { $('tfa-setup').classList.add('hide'); refreshTfa(); }
+      else { msg($('setup-msg'), d.message || 'Could not confirm that code.', false); }
+    });
+  });
+
+  $('btn-deactivate').addEventListener('click', function () {
+    api('/_mirror/2fa/deactivate').then(function () { refreshTfa(); });
+  });
+
+  $('btn-withdraw').addEventListener('click', function () {
+    var amount = parseFloat($('amount').value);
+    clearMsg($('withdraw-msg')); $('code-step').classList.add('hide');
+    if (!amount || amount <= 0) { msg($('withdraw-msg'), 'Enter an amount to withdraw.', false); return; }
+    api('/_mirror/withdraw/request', { amount: amount }).then(function (d) {
+      if (!d.ok) { msg($('withdraw-msg'), d.message || 'Could not start the withdrawal.', false); return; }
+      if (d.requiresCode) {
+        $('code-amount').textContent = money(d.amount); $('wd-code').value = '';
+        $('code-step').classList.remove('hide'); $('wd-code').focus();
+      } else {
+        msg($('withdraw-msg'), 'Withdrawn ' + money(amount) + '. Funds remaining: ' + money(d.funds) + '.', true);
+        $('amount').value = ''; refreshFunds();
+      }
+    });
+  });
+
+  $('btn-cancel-withdraw').addEventListener('click', function () { $('code-step').classList.add('hide'); });
+
+  $('btn-confirm-withdraw').addEventListener('click', function () {
+    api('/_mirror/withdraw/confirm', { code: $('wd-code').value }).then(function (d) {
+      if (!d.ok) { msg($('withdraw-msg'), d.message || 'Could not confirm that code.', false); return; }
+      $('code-step').classList.add('hide'); $('amount').value = '';
+      msg($('withdraw-msg'), 'Withdrawn. Funds remaining: ' + money(d.funds) + '.', true);
+      refreshFunds();
+    });
+  });
+
+  refreshFunds(); refreshTfa();
+})();
+</script>
+</body></html>

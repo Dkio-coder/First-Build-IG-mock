@@ -1,0 +1,2 @@
+function e(e=window.location.hostname){const a=e.split(".");let t=a[0];let c;if(t==="demo"||t===""){t="www"}if(t==="localhost"||t.indexOf("igpc")===0||t.indexOf("127")===0){t="local"}switch(t){case"local":case"net":case"net-local":case"net-deal":c="net";break;case"net-remote":c="net-remote";break;case"web":case"web-deal":case"origin-web":c="web";break;default:c="www"}return c}export{e};
+//# sourceMappingURL=environment-14c35d3b.js.map
