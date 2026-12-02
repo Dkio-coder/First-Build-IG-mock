@@ -1,1 +1,0 @@
-(self.webpackChunk_N_E=self.webpackChunk_N_E||[]).push([[89],{91510:function(n,e,u){(window.__NEXT_P=window.__NEXT_P||[]).push(["/[igCompany]/[locale]/[theme]/desktop/error/unexpectedFailure",function(){return u(30578)}])}},function(n){var e=function(e){return n(n.s=e)};n.O(0,[9774,2888,179],(function(){return e(49484),e(91510)}));var u=n.O();_N_E=u}]);

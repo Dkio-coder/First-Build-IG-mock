@@ -1,2 +1,0 @@
-import{r as s}from"./index-c00b357e.js";const r=".sc-igws-link-wrapper-h a.sc-igws-link-wrapper{display:block}";const i=class{constructor(r){s(this,r)}render(){}};i.style=r;export{i as igws_link_wrapper};
-//# sourceMappingURL=igws-link-wrapper.entry.js.map
