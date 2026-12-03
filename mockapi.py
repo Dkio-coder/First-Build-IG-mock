@@ -272,7 +272,9 @@ def _account_details(path, body):
     live = dict(acc, accountId=a['id'], accountName=a['name'], applicationType='P' if dash else 'ig', currencyIsoCode=a['ccy'], currencySymbol=a['sym'],
                 pending=PENDING if m == 'live' else False, disabled=False, preferred=True, siteType='CFD', productCode='IGCFD' if dash else 'CFD', websiteId='inm', managingOffice='UK',
                 dealingPlatforms=['WTP'] if dash else ['nwtp'], functionalities=_account_funcs(m))
-    c = dict(c, accounts=[live], functionalities=MAIN_NAV, liveClient=(m == 'live'), totalBalance=_funds(m), totalPnL=0, defaultAccountCurrencySymbol=a['sym'], locale='en_GB', preferredOrFirstAccountId=a['id'], tradingStatusType='REGULAR', firstName='')
+    c = dict(c, accounts=[live], functionalities=MAIN_NAV, liveClient=(m == 'live'), totalBalance=_funds(m), totalPnL=0, defaultAccountCurrencySymbol=a['sym'], locale='en_GB',
+             clientLocale='en-GB',   # the platform itself (unlike the MyIG dashboard) reads THIS field, hyphenated, to pick its translation bundle -- see SESSION_FIELDS
+             preferredOrFirstAccountId=a['id'], tradingStatusType='REGULAR', firstName='')
     return dict(body, client=c, selectedAccountId=a['id'], lightStreamerConfig={'balances': ['acEquityNow', 'acProfitLoss', 'acProfitLossCR', 'acProfitLossNCR', 'acAvailableCash', 'acDeposit', 'acDepositCR', 'acDepositNCR', 'acDepositUsedPct', 'acEquityStatusBar']})
 
 def _price_items(handler, method):
