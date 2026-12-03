@@ -4,7 +4,7 @@
 <style>
   :root{--ink:#1a1a1a;--mute:#5b6770;--line:#dfe3e6;--blue:#0c64e8;--ok:#0a7d3b;--wait:#9a6a00;--err:#b3261e;--bg:#fff}
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Helvetica Neue",Arial,sans-serif;padding:24px 28px 40px}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Helvetica Neue",Arial,sans-serif;padding:4px 4px 16px}
   h1{font-size:24px;margin:0 0 6px;font-weight:600}
   h2{font-size:17px;margin:0;font-weight:600}
   p.lead{margin:0 0 22px;color:var(--mute);max-width:620px}
@@ -31,10 +31,7 @@
   a.link{color:var(--blue);font-size:13px;cursor:pointer}
 </style></head><body>
 
-<h1>Two-factor authentication (2FA)</h1>
-<p class="lead">2FA is a second layer of security for your account protecting against unauthorised access.</p>
-
-<div class="card"><div class="hd"><h2>Status</h2><span class="badge" id="tfa-badge">–</span></div><div class="body">
+<div class="card" style="margin:0"><div class="hd"><h2>Status</h2><span class="badge" id="tfa-badge">–</span></div><div class="body">
   <p id="tfa-copy">Checking...</p>
 
   <div id="tfa-off">
