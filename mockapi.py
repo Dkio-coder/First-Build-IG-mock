@@ -426,6 +426,57 @@ PREFS = {}                                  # (visitor, 'live' | 'demo', group) 
 _WITHDRAW_LOCK = threading.Lock()
 _PENDING_WITHDRAW = {}                      # visitor id -> {'amount', 'expires'}: an amount approved by /withdraw/request, awaiting /withdraw/confirm
 
+# Personal details' "change email": real validation, even though nothing is actually stored anywhere permanent. An email already claimed by a
+# different visitor (through this same flow) is rejected as taken, same as the real site rejecting an email already registered to someone else.
+EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+_EMAIL_LOCK = threading.Lock()
+_CLAIMED_EMAILS = {}                        # normalised email -> visitor id who currently has it
+_VID_EMAIL = {}                             # visitor id -> normalised email they currently have (if they ever changed it)
+
+def _norm_email(e):
+    return (e or '').strip().lower()
+
+def _email_taken(vid, email):
+    owner = _CLAIMED_EMAILS.get(_norm_email(email))
+    return owner is not None and owner != vid
+
+def _read_json_body(handler):
+    n = int(handler.headers.get('Content-Length') or 0)
+    raw = handler.rfile.read(n) if n else b''
+    try:
+        j = json.loads(raw or b'{}')
+        return j if isinstance(j, dict) else {}
+    except ValueError:
+        return {}
+
+def _email_check(handler):
+    vid = getattr(_CTX, 'sid', 'anon')
+    email = (_read_json_body(handler).get('emailAddress') or '').strip()
+    available = bool(EMAIL_RE.match(email)) and not _email_taken(vid, email)
+    return _send_json(handler, available)
+
+def _email_save(handler):
+    vid = getattr(_CTX, 'sid', 'anon')
+    emails = _read_json_body(handler).get('emails') or []
+    email = ((emails[0] or {}).get('email') if emails and isinstance(emails[0], dict) else '') or ''
+    email = email.strip()
+    if not EMAIL_RE.match(email):
+        return _send_json(handler, {'message': 'Enter a valid email address.'}, status=422)
+    with _EMAIL_LOCK:
+        if _email_taken(vid, email):
+            return _send_json(handler, {'message': 'That email address is already in use.'}, status=409)
+        old = _VID_EMAIL.get(vid)
+        if old:
+            _CLAIMED_EMAILS.pop(old, None)
+        norm = _norm_email(email)
+        _CLAIMED_EMAILS[norm] = vid
+        _VID_EMAIL[vid] = norm
+    return _send_json(handler, {
+        'addresses': [{'type': 'PRIMARY', 'line1': '1 Training Street', 'line2': '', 'town': 'London', 'postCode': 'AB1 2CD', 'country': 'GB'}],
+        'emails': [{'type': 'PRIMARY', 'email': email}],
+        'telephones': [{'type': 'DAY', 'number': '+44 20 0000 0000'}],
+    })
+
 _PREFS_LOADED = set()
 _PREFS_LOCK = threading.Lock()
 
@@ -832,6 +883,10 @@ def respond(handler, method):
         return True
     if path == '/findergateway/v2/instruments' and method == 'GET' and _option_chain(handler):
         return True
+    if path == '/productapplicationsgateway/email/check' and method == 'POST':
+        return _email_check(handler)
+    if path == '/usermanagement/contactDetails/email' and method == 'PUT':
+        return _email_save(handler)
     if path == '/_mirror/prices' and method in ('GET', 'POST'):
         return _price_items(handler, method)
     hit = lookup(method, path, handler.path.partition('?')[2].split('#')[0])
