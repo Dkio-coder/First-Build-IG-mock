@@ -177,6 +177,27 @@ document.addEventListener('DOMContentLoaded', applyClickref);
 } else {
 applyClickref();
 }
+})();</script> <script>(function () {
+// The signup form, once finished, is meant to move the whole tab on (e.g. to the login page) rather than
+// loading that page inside its own small frame. If it ever fails to do that itself, catch it here: once the
+// frame has navigated away from the form app to a real page of ours, promote that page to the top window.
+function watch() {
+var iframe = document.getElementById('appForm');
+if (!iframe) return;
+var checks = 0;
+var timer = setInterval(function () {
+if (++checks > 1200) { clearInterval(timer); return; }   // give up after ~10 minutes
+var href;
+try { href = iframe.contentWindow.location.href; } catch (e) { return; }
+if (!href || href === 'about:blank') return;
+var path;
+try { path = new URL(href).pathname; } catch (e) { return; }
+if (path.indexOf('/onboarding-form/') === 0 || path.indexOf('/registration/') === 0) return;
+clearInterval(timer);
+window.top.location.href = href;
+}, 500);
+}
+if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', watch); } else { watch(); }
 })();</script> </div></div>
 </div>
 <div class="content-container">

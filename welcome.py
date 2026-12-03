@@ -137,8 +137,7 @@ def render(first, origin, mode='cid'):
     <p style="margin:0 0 4px">See you in the markets,</p>
     <p style="margin:0;font-weight:700">The training team</p>
    </td></tr>
-   <tr><td align="center" style="padding:30px 40px 0"><img src="%(footer)s" width="400" alt="IG now available on TradingView" style="display:block;border:0;width:100%%;max-width:400px;height:auto"></td></tr>
-   <tr><td style="padding:22px 40px 36px;%(font)sfont-size:12px;line-height:18px;color:#6b6b6b"><b>Internal training demo &mdash; unofficial copy, not IG.</b> No real account was opened and no money is involved. You received this email because this address was used to sign up on the training site. If that was not you, you can ignore this message.</td></tr>
+   <tr><td align="center" style="padding:30px 40px 36px"><img src="%(footer)s" width="400" alt="IG now available on TradingView" style="display:block;border:0;width:100%%;max-width:400px;height:auto"></td></tr>
   </table>
  </td></tr>
 </table></td></tr></table>
@@ -152,8 +151,7 @@ def render(first, origin, mode='cid'):
             '  2. Add your documents (proof of identity and proof of address) under Documents in your dashboard: %s\n'
             '  3. Fund your account, and you are ready to trade.\n\n'
             'Not ready to fund an account yet? You can practise first on the Demo account, which starts with $20,000 of virtual funds.\n\n'
-            'See you in the markets,\nThe training team\n\n--\nInternal training demo - unofficial copy, not IG. No real account was opened and no money is involved. '
-            'You received this email because this address was used to sign up on the training site. If that was not you, you can ignore this message.\n') % (first, first, login, start)
+            'See you in the markets,\nThe training team\n') % (first, first, login, start)
     return 'Welcome to the IG training demo, %s' % first, html, text, images
 
 
