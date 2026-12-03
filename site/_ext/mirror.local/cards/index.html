@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Card / bank details</title>
+<style>
+  :root{--ink:#1a1a1a;--mute:#5b6770;--line:#dfe3e6;--ok:#0a7d3b;--bg:#fff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Helvetica Neue",Arial,sans-serif;padding:24px 28px 40px}
+  h1{font-size:24px;margin:0 0 6px;font-weight:600}
+  h2{font-size:17px;margin:0;font-weight:600}
+  p.lead{margin:0 0 22px;color:var(--mute);max-width:620px}
+  .note{background:#f2f6fd;border:1px solid #cfe0fb;border-radius:6px;padding:12px 14px;margin:0 0 24px;max-width:620px;font-size:14px}
+  .card{border:1px solid var(--line);border-radius:8px;margin:0 0 18px;max-width:620px}
+  .card .hd{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .badge{font-size:12px;font-weight:600;padding:3px 9px;border-radius:12px;white-space:nowrap;background:#e4f4ea;color:var(--ok)}
+  .body{padding:16px}
+  .method{display:flex;align-items:center;gap:14px}
+  .method .icon{width:46px;height:32px;border-radius:5px;background:#eceff1;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--mute)}
+  .method .lbl{font-weight:600}
+  .method small{color:var(--mute)}
+</style></head><body>
+
+<h1>Card / bank details</h1>
+<p class="lead">The payment method used to fund your Live account.</p>
+<div class="note">Deposits and withdrawals are only made through this payment method.</div>
+
+<div class="card"><div class="hd"><h2>Payment method</h2><span class="badge">Verified</span></div><div class="body">
+  <div class="method">
+    <div class="icon">VISA</div>
+    <div>
+      <div class="lbl">Visa debit card ending 4242</div>
+      <small>Expires 12/29</small>
+    </div>
+  </div>
+</div></div>
+
+</body></html>

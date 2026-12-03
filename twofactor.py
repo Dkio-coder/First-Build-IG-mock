@@ -119,8 +119,9 @@ def deactivate(vid):
     store.twofa_put(vid, active=False)
 
 
-def verify_withdrawal(vid, code):
-    """the gate itself: no 2FA active -> nothing to check, (True, None); active -> the code must match the app right now"""
+def verify(vid, code):
+    """the gate itself: no 2FA active -> nothing to check, (True, None); active -> the code must match the app right now.
+    Used both to confirm a Live withdrawal and, once active, to confirm a login."""
     _load(vid)
     with _lock:
         secret = _active.get(vid)
@@ -129,3 +130,7 @@ def verify_withdrawal(vid, code):
     if _matches(secret, code):
         return True, None
     return False, 'Enter the current 6-digit code from your authenticator app.'
+
+
+verify_withdrawal = verify
+verify_login = verify

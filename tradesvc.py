@@ -806,6 +806,22 @@ def withdraw(sid, amount):
         return True, round(b['cash'], 2)
 
 
+def deposit(sid, amount):
+    """add virtual funds to the account (so far, only ever called for a Live account's key) -> (True, the funds now) or (False, a message)."""
+    _ensure(sid)
+    with _lock:
+        b = book(sid)
+        try:
+            amount = round(float(amount), 2)
+        except (TypeError, ValueError):
+            return False, 'Enter an amount to deposit.'
+        if amount <= 0:
+            return False, 'Enter an amount to deposit.'
+        _cash(b, amount, 'DEPOSIT')
+        _flush(sid, b)
+        return True, round(b['cash'], 2)
+
+
 def margin_preview(req, details):
     """what the ticket shows as 'Margin' before a deal is placed"""
     epic = req.get('epic') or ''

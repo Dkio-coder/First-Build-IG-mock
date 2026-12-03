@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Currency conversion</title>
+<style>
+  :root{--ink:#1a1a1a;--mute:#5b6770;--line:#dfe3e6;--blue:#0c64e8;--bg:#fff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Helvetica Neue",Arial,sans-serif;padding:24px 28px 40px}
+  h1{font-size:24px;margin:0 0 6px;font-weight:600}
+  h2{font-size:17px;margin:0;font-weight:600}
+  p.lead{margin:0 0 22px;color:var(--mute);max-width:620px}
+  .note{background:#f2f6fd;border:1px solid #cfe0fb;border-radius:6px;padding:12px 14px;margin:0 0 24px;max-width:620px;font-size:14px}
+  .card{border:1px solid var(--line);border-radius:8px;margin:0 0 18px;max-width:620px}
+  .card .hd{padding:14px 16px;border-bottom:1px solid var(--line)}
+  .body{padding:16px}
+  .row{display:flex;gap:10px;align-items:flex-end;margin:0 0 14px;flex-wrap:wrap}
+  label{display:block;font-size:13px;font-weight:600;margin:0 0 5px}
+  input[type=number]{font:inherit;width:140px;padding:9px 10px;border:1px solid #b9c2c9;border-radius:4px}
+  select{font:inherit;padding:9px 10px;border:1px solid #b9c2c9;border-radius:4px;background:#fff}
+  input:focus,select:focus{outline:2px solid var(--blue);outline-offset:1px}
+  .figure{font-size:22px;font-weight:700;margin-top:4px}
+  small{color:var(--mute)}
+</style></head><body>
+
+<h1>Currency conversion</h1>
+<p class="lead">See what an amount in another currency is worth in your account currency.</p>
+<div class="note">Your Live account holds and settles funds in USD only; amounts you deposit or withdraw in another currency are converted at the prevailing rate.</div>
+
+<div class="card"><div class="hd"><h2>Convert to USD</h2></div><div class="body">
+  <div class="row">
+    <div>
+      <label for="amount">Amount</label>
+      <input type="number" id="amount" min="0" step="0.01" value="100">
+    </div>
+    <div>
+      <label for="ccy">Currency</label>
+      <select id="ccy">
+        <option value="0.79">GBP</option>
+        <option value="0.92">EUR</option>
+        <option value="1.52">AUD</option>
+        <option value="150">JPY</option>
+      </select>
+    </div>
+  </div>
+  <div class="figure" id="result">$–</div>
+  <small id="rate"></small>
+</div></div>
+
+<script>
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  function update() {
+    var amount = parseFloat($('amount').value) || 0;
+    var perUsd = parseFloat($('ccy').value);   // units of this currency per 1 USD
+    var usd = amount / perUsd;
+    $('result').textContent = '$' + usd.toFixed(2);
+    $('rate').textContent = '1 USD = ' + perUsd + ' ' + $('ccy').selectedOptions[0].textContent;
+  }
+  $('amount').addEventListener('input', update);
+  $('ccy').addEventListener('change', update);
+  update();
+})();
+</script>
+</body></html>

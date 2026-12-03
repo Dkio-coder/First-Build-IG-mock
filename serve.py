@@ -132,6 +132,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         if getattr(self,'_wtp_cookie',False): [self.send_header('Set-Cookie',c) for c in mockapi.session_cookies(getattr(self,'_cookie_mode','live'))]
         if getattr(self,'_clear_mode',False): self.send_header('Set-Cookie','mirror_mode=; Path=/; Max-Age=0')
         if getattr(self,'_wtp_cookie',False) and 'mirror_sid=' not in (self.headers.get('Cookie') or ''): self.send_header('Set-Cookie','mirror_sid=%s; Path=/; SameSite=Lax'%__import__('uuid').uuid4().hex)
+        if getattr(self,'_2fa_ok',False): self.send_header('Set-Cookie','mirror_2fa_ok=1; Path=/; SameSite=Lax')
         super().end_headers()
     def do_GET(self):
         # the onboarding form hands the whole page to /registration/<action> when it finishes: login-type actions -> login page
@@ -146,6 +147,13 @@ class H(http.server.SimpleHTTPRequestHandler):
             self.path = '/onboarding-form/app/igintl/en_GB/ig/desktop/profile.html' + (('?' + self.path.split('?', 1)[1]) if '?' in self.path else '')
         self._wtp_cookie=self.path.split('?')[0].rstrip('/') in SIGNIN_PATHS
         self._clear_mode=self._wtp_cookie          # every sign-in forgets the earlier Live/Demo choice
+        if self._wtp_cookie:                       # a fresh sign-in: once 2FA is active, it is asked for here, once, before MyIG opens
+            import twofactor
+            _sidm=re.search(r'(?:^|;\s*)mirror_sid=([A-Za-z0-9]+)',self.headers.get('Cookie') or '')
+            _vid=_sidm.group(1) if _sidm else None
+            if _vid and twofactor.is_active(_vid) and not re.search(r'(?:^|;\s*)mirror_2fa_ok=1\b',self.headers.get('Cookie') or ''):
+                self._wtp_cookie=False; self._clear_mode=False     # not signed in yet -- the code must be confirmed first
+                self.send_response(302); self.send_header('Location','/_ext/mirror.local/twofactor/login-check/index.html?next='+quote(self.path,safe='')); self.end_headers(); return
         path=self.path.split('?')[0].split('#')[0]
         # account chooser: /en/choose-account/select?mode=live|demo remembers the choice and opens the platform
         if path.rstrip('/')=='/en/choose-account/select':

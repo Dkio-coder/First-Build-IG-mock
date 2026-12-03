@@ -221,13 +221,16 @@ ACCOUNT_FUNCS = [{'key': k, 'active': True, 'config': c} for k, c in (
 DEMO_HIDDEN = {'payments-withdraw', 'payments-card-list', 'payments-currency-conversion', 'payments-cash-in-transit', 'corporate-actions'}
 ACCOUNT_FUNCS_DEMO = [f for f in ACCOUNT_FUNCS if f['key'] not in DEMO_HIDDEN]
 
+_OWN_PAGES = {'payments-withdraw': '/_ext/mirror.local/withdraw/index.html', 'verify-documents': '/_ext/mirror.local/documents/index.html',
+              'payments-deposit': '/_ext/mirror.local/deposit/index.html', 'payments-card-list': '/_ext/mirror.local/cards/index.html',
+              'payments-currency-conversion': '/_ext/mirror.local/currency/index.html'}
+
 def _account_funcs(mode):
-    """the Live account's 'Withdraw funds' page is our own (amount + two-factor code), loaded in the iframe the real payments screen uses;
-    everything else is the recorded functionality list as-is"""
-    if mode == 'demo':
-        return ACCOUNT_FUNCS_DEMO
-    url = (getattr(_CTX, 'origin', '') or '') + '/_ext/mirror.local/withdraw/index.html'
-    return [dict(f, config={'destination': {'iframeUrl': url}}) if f['key'] == 'payments-withdraw' else f for f in ACCOUNT_FUNCS]
+    """some of the real payments screen's destinations (viewId 'roadblocks') have nothing behind them here; the ones we have built our own
+    page for are pointed at it instead, loaded in the iframe the real screen uses -- everything else is the recorded functionality list as-is"""
+    funcs = ACCOUNT_FUNCS_DEMO if mode == 'demo' else ACCOUNT_FUNCS
+    origin = getattr(_CTX, 'origin', '') or ''
+    return [dict(f, config={'destination': {'iframeUrl': origin + _OWN_PAGES[f['key']]}}) if f['key'] in _OWN_PAGES else f for f in funcs]
 
 def _funds(mode):
     """the funds of the visitor's account of this type, from the trading engine"""
@@ -698,6 +701,19 @@ def _trade(handler, method, path):
         import twofactor
         twofactor.deactivate(vid)
         return _send_json(handler, {'ok': True})
+    if path == '/_mirror/2fa/login/verify' and method == 'POST':            # once active, asked for once per sign-in before MyIG opens
+        import twofactor
+        ok, message = twofactor.verify_login(vid, body().get('code'))
+        if ok:
+            handler._2fa_ok = True
+        return _send_json(handler, {'ok': ok, 'message': message})
+    if path == '/_mirror/deposit' and method == 'POST':                 # adding virtual funds is never gated by 2FA (only withdrawing is)
+        try:
+            amount = round(float(body().get('amount')), 2)
+        except (TypeError, ValueError):
+            return _send_json(handler, {'ok': False, 'message': 'Enter an amount to deposit.'})
+        done, info = tradesvc.deposit(tradesvc.key(vid, 'live'), amount)
+        return _send_json(handler, {'ok': done, 'message': None if done else info, 'funds': info if done else None})
     if path == '/_mirror/withdraw/request' and method == 'POST':        # an amount to withdraw: moved at once if 2FA is off, else held for the code
         import twofactor
         try:
@@ -795,6 +811,7 @@ def respond(handler, method):
         data = b'{}'
         handler.send_response(200); handler.send_header('Content-Type', 'application/json')
         handler.send_header('Set-Cookie', 'wtp:session=; Path=/; Max-Age=0'); handler.send_header('Set-Cookie', 'mirror_mode=; Path=/; Max-Age=0')
+        handler.send_header('Set-Cookie', 'mirror_2fa_ok=; Path=/; Max-Age=0')          # a fresh sign-in next time asks for the code again
         handler.send_header('Content-Length', '2'); handler.end_headers(); handler.wfile.write(data)
         return True
     if path.startswith('/translations/v4/fe-onboarding-form/'):      # the form's own labels (public), taken from the recorded page data
