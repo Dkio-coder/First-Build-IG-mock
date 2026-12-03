@@ -187,6 +187,44 @@ create table if not exists signups (
 );
 create index if not exists signups_email_idx on signups (lower(email), welcomed_at);
 
+-- ------------------------------------------------------------------------------------------------ real accounts
+-- A real, login-capable account: created only by finishing sign-up, checked only by logging in.  Separate from `visitors`
+-- (today's anonymous cookie) so the same person gets the same account back from any browser, once they log in again.
+-- email is the login name; it is also how a changed email is re-checked for uniqueness before it is allowed to be saved.
+create table if not exists users (
+  id            uuid primary key default gen_random_uuid(),
+  email         text not null unique check (length(email) <= 254),
+  password_hash text not null,
+  first_name    text,
+  last_name     text,
+  country       text,
+  phone         text,
+  address       jsonb,
+  created_at    timestamptz not null default now()
+);
+create index if not exists users_email_idx on users (lower(email));
+alter table visitors drop constraint if exists visitors_user_id_fkey;
+alter table visitors add constraint visitors_user_id_fkey foreign key (user_id) references users(id) on delete set null;
+
+-- A short-lived code emailed to a user's current address, required before a requested change to that address takes effect.
+create table if not exists email_otps (
+  user_id    uuid primary key references users(id) on delete cascade,
+  code_hash  text not null,
+  new_email  text not null,
+  expires_at timestamptz not null,
+  attempts   int not null default 0,
+  created_at timestamptz not null default now()
+);
+
+-- Which document kinds a user has submitted toward account verification ('identity', 'address').  Presence of a row means
+-- submitted; nothing here ever marks a kind as reviewed or approved -- that is outside the scope of this demo.
+create table if not exists verifications (
+  user_id      uuid not null references users(id) on delete cascade,
+  kind         text not null check (kind in ('identity', 'address')),
+  submitted_at timestamptz not null default now(),
+  primary key (user_id, kind)
+);
+
 -- ------------------------------------------------------------------------------------------------ helpers
 create or replace function touch_updated_at() returns trigger language plpgsql set search_path = trading, public as $$
 begin new.updated_at = now(); return new; end $$;
@@ -211,6 +249,7 @@ $$;
 create or replace function purge(p_days integer default 30) returns void language sql set search_path = trading, public as $$
   delete from deal_reports where created_at < now() - interval '1 day';
   delete from events       where created_at < now() - interval '10 minutes';
+  delete from email_otps   where expires_at < now() - interval '1 day';
   delete from visitors     where last_seen_at < now() - make_interval(days => p_days);
   delete from signups      where created_at < now() - make_interval(days => p_days);
 $$;
@@ -220,7 +259,8 @@ $$;
 do $$
 declare t text;
 begin
-  for t in select unnest(array['visitors','accounts','positions','closures','orders','ledger','deal_reports','events','preferences','signups','live_2fa']) loop
+  for t in select unnest(array['visitors','accounts','positions','closures','orders','ledger','deal_reports','events','preferences','signups','live_2fa',
+                                'users','email_otps','verifications']) loop
     execute format('alter table trading.%I enable row level security', t);
   end loop;
   -- these roles exist on Supabase only; nothing in `trading` is meant for the API keys

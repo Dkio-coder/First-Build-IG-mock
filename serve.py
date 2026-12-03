@@ -70,6 +70,15 @@ import re
 def _mode_of(handler):
     m=re.search(r'(?:^|;\s*)mirror_mode=(demo|live)\b',handler.headers.get('Cookie') or '')
     return m.group(1) if m else None
+def _sid_of(handler):
+    m=re.search(r'(?:^|;\s*)mirror_sid=([A-Za-z0-9_-]+)',handler.headers.get('Cookie') or '')
+    return m.group(1) if m else None
+def _logged_in(handler):
+    """is this visitor's mirror_sid cookie linked to a real, logged-in account (table trading.users via auth.py)?
+    Everything that opens MyIG or the trading platform checks this first -- see do_GET's SIGNIN_PATHS / choose-account / goto-wtp handling."""
+    import auth
+    sid=_sid_of(handler)
+    return bool(sid and auth.visitor_user_id(sid))
 from urllib.parse import quote
 def _origin(handler):
     po=(re.split(r'[,\s]+',os.environ.get('PUBLIC_ORIGIN','').strip()) or [''])[0].rstrip('/')        # ONE address (a proxy such as Vercel is what visitors use); if a list is given, the first
@@ -132,7 +141,10 @@ class H(http.server.SimpleHTTPRequestHandler):
         if getattr(self,'_wtp_cookie',False): [self.send_header('Set-Cookie',c) for c in mockapi.session_cookies(getattr(self,'_cookie_mode','live'))]
         if getattr(self,'_clear_mode',False): self.send_header('Set-Cookie','mirror_mode=; Path=/; Max-Age=0')
         if getattr(self,'_wtp_cookie',False) and 'mirror_sid=' not in (self.headers.get('Cookie') or ''): self.send_header('Set-Cookie','mirror_sid=%s; Path=/; SameSite=Lax'%__import__('uuid').uuid4().hex)
-        if getattr(self,'_signup_sid',None) and 'mirror_sid=' not in (self.headers.get('Cookie') or ''): self.send_header('Set-Cookie','mirror_sid=%s; Path=/; SameSite=Lax'%self._signup_sid)
+        if getattr(self,'_signup_sid',None) and not getattr(self,'_force_sid',None) and 'mirror_sid=' not in (self.headers.get('Cookie') or ''): self.send_header('Set-Cookie','mirror_sid=%s; Path=/; SameSite=Lax'%self._signup_sid)
+        # logging in (or finishing sign-up) replaces whatever mirror_sid a visitor had -- even an existing one -- with the account's own fixed
+        # sid (auth.sid_for_user), so trading history / preferences / 2FA (all keyed by sid, all in the database) come back the same from any browser
+        if getattr(self,'_force_sid',None): self.send_header('Set-Cookie','mirror_sid=%s; Path=/; SameSite=Lax'%self._force_sid)
         if getattr(self,'_2fa_ok',False): self.send_header('Set-Cookie','mirror_2fa_ok=1; Path=/; SameSite=Lax')
         super().end_headers()
     def do_GET(self):
@@ -147,22 +159,28 @@ class H(http.server.SimpleHTTPRequestHandler):
         if _p.rstrip('/') == '/onboarding-form/igintl/en_GB/ig/desktop/profile':
             self.path = '/onboarding-form/app/igintl/en_GB/ig/desktop/profile.html' + (('?' + self.path.split('?', 1)[1]) if '?' in self.path else '')
         self._wtp_cookie=self.path.split('?')[0].rstrip('/') in SIGNIN_PATHS
+        if self._wtp_cookie and not _logged_in(self):      # no real, logged-in account behind this cookie -> sign in first
+            self._wtp_cookie=False
+            self.send_response(302); self.send_header('Location','/en/login/?next='+quote(self.path,safe='')); self.end_headers(); return
         self._clear_mode=self._wtp_cookie          # every sign-in forgets the earlier Live/Demo choice
         if self._wtp_cookie:                       # a fresh sign-in: once 2FA is active, it is asked for here, once, before MyIG opens
             import twofactor
-            _sidm=re.search(r'(?:^|;\s*)mirror_sid=([A-Za-z0-9]+)',self.headers.get('Cookie') or '')
-            _vid=_sidm.group(1) if _sidm else None
+            _vid=_sid_of(self)
             if _vid and twofactor.is_active(_vid) and not re.search(r'(?:^|;\s*)mirror_2fa_ok=1\b',self.headers.get('Cookie') or ''):
                 self._wtp_cookie=False; self._clear_mode=False     # not signed in yet -- the code must be confirmed first
                 self.send_response(302); self.send_header('Location','/_ext/mirror.local/twofactor/login-check/index.html?next='+quote(self.path,safe='')); self.end_headers(); return
         path=self.path.split('?')[0].split('#')[0]
         # account chooser: /en/choose-account/select?mode=live|demo remembers the choice and opens the platform
         if path.rstrip('/')=='/en/choose-account/select':
+            if not _logged_in(self):
+                self.send_response(302); self.send_header('Location','/en/login/?next='+quote(self.path,safe='')); self.end_headers(); return
             _m='demo' if 'mode=demo' in self.path else 'live'
             self._wtp_cookie=True; self._clear_mode=False; self._cookie_mode=_m
             self.send_response(302); self.send_header('Location','/web-platform/'); self.send_header('Set-Cookie','mirror_mode=%s; Path=/; SameSite=Lax'%_m); self.end_headers(); return
         # MyIG's "open the trading platform" link: /validate/api/goto/wtp?accountId=<id>  (the Demo account opens the Demo view, any other id the Live view)
         if re.search(r'/goto/(demo-)?wtp(v2)?$',path.rstrip('/')):          # /validate/api/goto/wtp, /myig/goto/demo-wtpv2, ...
+            if not _logged_in(self):
+                self.send_response(302); self.send_header('Location','/en/login/?next='+quote(self.path,safe='')); self.end_headers(); return
             _m='demo' if ('accountId=MIRR0D' in self.path or '/_ext/demo.ig.com/' in path or '/goto/demo-' in path) else 'live'
             self._wtp_cookie=True; self._clear_mode=False; self._cookie_mode=_m
             self.send_response(302); self.send_header('Location','/web-platform/'); self.send_header('Set-Cookie','mirror_mode=%s; Path=/; SameSite=Lax'%_m); self.end_headers(); return

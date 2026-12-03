@@ -255,7 +255,8 @@ def _start():
 
 # ----------------------------------------------------------------------------------------------- the sign-up hooks
 def capture(app_id, payload):
-    """the form's first step: remember who signed up (name and email only; the password in the payload is never read, and it is encrypted anyway)"""
+    """the form's first step: remember who signed up, for the welcome email (name and email only -- the password in the
+    payload is used separately, by mockapi._maybe_create_account, to create the real account; this module never sees it)"""
     if not isinstance(payload, dict):
         return
     pick = lambda *keys: next((payload[k] for k in keys if payload.get(k)), '')          # the live form sends firstName / surname / emailAddress
@@ -329,4 +330,30 @@ def _finish(app_id, rec, origin):
     store.signup_put(app_id, completed=True)
     _start()
     _q.put({'app': app_id, 'to': email, 'first': rec['first'], 'origin': origin, 'at': 0.0, 'tries': 0})
+    return True
+
+
+# ----------------------------------------------------------------------------------------------- one-time codes (email changes)
+def send_code(to, code, purpose='Confirm your new email address'):
+    """send a one-time code right away, in the background, using the same provider as the welcome email.
+    Returns True once an attempt has been started (a provider is configured); does not wait to find out if it arrived."""
+    prov = provider()
+    if not prov:
+        _log('one-time code requested but no email provider is configured: nothing sent (see welcome.py)')
+        return False
+    subject = 'Your IG Training Demo verification code'
+    text = ('%s\n\nYour verification code is: %s\n\nThis code expires in 10 minutes. If you did not request this, you can ignore this email.\n\n'
+            '(Training demo, not IG. Never enter real account details here.)' % (purpose, code))
+    html = ('<p>%s</p><p style="font-size:28px;font-weight:700;letter-spacing:4px;margin:12px 0">%s</p>'
+            '<p>This code expires in 10 minutes. If you did not request this, you can ignore this email.</p>'
+            '<p style="color:#777;font-size:12px">Training demo, not IG. Never enter real account details here.</p>' % (escape(purpose), escape(code)))
+
+    def work():
+        try:
+            (_send_resend if prov == 'resend' else _send_smtp)(to, subject, html, text, [])
+            _log('sent a one-time code to %s' % _mask(to))
+        except Exception as e:
+            msg = re.sub(r'(?i)(key|password|token)\S*', r'\1 ***', str(e).split('\n')[0])[:140]
+            _log('one-time code send failed (%s): %s' % (_mask(to), msg))
+    threading.Thread(target=work, daemon=True, name='otp-sender').start()
     return True

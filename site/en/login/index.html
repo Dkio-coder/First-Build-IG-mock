@@ -223,7 +223,7 @@ var tagData = null;</script> <!-- Google Analytics -->
 </div></div>
 </div>
 <div class="login section">
-<div class="light "> <form method="post" autocomplete="off" data-typeform="login" name="loginForm" id="loginForm" class="validateForm formBuilderValidation" action="https://deal.ig.com/dealing/pd/login.htm" default-action="https://deal.ig.com/dealing/pd/login.htm" demo-action="https://demo-deal.ig.com/dealing/pd/login.htm" data-structure='[{"type": "text","required": true,"subtype": "text","name": "account_id"}, {"type": "text","subtype": "password","required": true,"name": "nonEncryptedPassword"}]' data-disable-autofocus="false"> <div class="formField">
+<div class="light "> <form method="post" autocomplete="off" data-typeform="login" name="loginForm" id="loginForm" class="validateForm formBuilderValidation" action="/dealing/pd/login.htm" default-action="/dealing/pd/login.htm" demo-action="https://demo-deal.ig.com/dealing/pd/login.htm" data-structure='[{"type": "text","required": true,"subtype": "text","name": "account_id"}, {"type": "text","subtype": "password","required": true,"name": "nonEncryptedPassword"}]' data-disable-autofocus="false"> <div class="formField">
 <label id="account_idLabel" for="account_id" class="login-form-input-label">Username</label>
 <div class="login-form-input-wrapper">
 <input type="text" id="account_id" name="account_id" value="" data-validations="required" class="login-form-text-input text" aria-label="Username" maxlength="74" autofocus />
@@ -343,4 +343,5 @@ input.disabled = false;
 #mirror-chat-launcher:active{transform:scale(.85);transition:transform 134ms cubic-bezier(.45,0,.2,1)}
 #mirror-chat-launcher:focus{outline:none}
 </style><button id="mirror-chat-launcher" type="button" aria-label="Chat with us"><img src="/assets/chat-icon.png" alt=""></button>
+<script defer src="/en/login/mirror-login.js"></script>
 </body> </html>

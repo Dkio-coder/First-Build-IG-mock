@@ -45,6 +45,9 @@ Put it in `.env` / the host's environment as `DATABASE_URL`. Never commit it.
 | `deal_reports` | confirmation read back by the ticket (deleted after a day) | `book['reports']` |
 | `events` | stream events the browser polls (needed only with several server copies) | `book['events']` |
 | `preferences` | settings a visitor changed, per mode and group | `PREFS` in `mockapi.py` |
+| `users` | real, login-capable accounts: email (unique), password hash, name, country, phone, address | `auth.py` (replaces the in-memory `_PERSONAL` / `_CLAIMED_EMAILS` mockapi.py used to keep, which a restart wiped) |
+| `email_otps` | the one-time code sent to an account's current email while a new one is pending confirmation | new |
+| `verifications` | which proof documents (`identity`, `address`) an account has submitted | replaces the in-memory `_VERIFIED` mockapi.py used to keep |
 
 Functions: `sentiment(epic)` (long/short now and over 1 hour / 1 day / 7 days / 30 days, replacing `tradesvc.sentiment`), `purge(days)` (housekeeping).
 
@@ -77,5 +80,5 @@ One server copy is still the intended setup. Reads of events and confirmations a
 ## Things to decide or watch
 - **Free tier pauses after about a week without activity** and must be restarted by hand. Either keep it warm (a scheduled ping), upgrade, or accept it for a demo.
 - **Data volume:** `purge(30)` removes visitors not seen for 30 days, with everything they own. Scheduling it with pg_cron is a one-line command (in the schema file).
-- **Anonymous visitors only for now.** If trainees should log in and keep accounts across devices, `visitors.user_id` links to Supabase Auth.
+- **Real accounts (`auth.py` / table `users`):** sign-up creates one (hashed password, stdlib PBKDF2 -- no external auth dependency), and logging in checks it for real -- a placeholder session that accepted any email/password used to open MyIG. Once logged in, a visitor's `mirror_sid` cookie is replaced with a fixed value derived from the account id (`auth.sid_for_user`), so trading history, preferences and 2FA (all keyed by `sid`, all in this database already) come back the same from any browser, with no changes needed to `tradesvc.py`. `visitors.user_id` links the two.
 - **Live account:** a visitor has one `accounts` row per mode, so Demo and Live are stored side by side (`mode = 'demo'` / `'live'`, each with its own `start_balance`, positions, orders and ledger). A Live account starts with `LIVE_START_BALANCE` (default 0) and trades only once it has funds; how funds get added is still to be decided.

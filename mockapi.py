@@ -429,19 +429,13 @@ PREFS = {}                                  # (visitor, 'live' | 'demo', group) 
 _WITHDRAW_LOCK = threading.Lock()
 _PENDING_WITHDRAW = {}                      # visitor id -> {'amount', 'expires'}: an amount approved by /withdraw/request, awaiting /withdraw/confirm
 
-# Personal details' "change email": real validation, even though nothing is actually stored anywhere permanent. An email already claimed by a
-# different visitor (through this same flow) is rejected as taken, same as the real site rejecting an email already registered to someone else.
-EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-_EMAIL_LOCK = threading.Lock()
-_CLAIMED_EMAILS = {}                        # normalised email -> visitor id who currently has it
-_VID_EMAIL = {}                             # visitor id -> normalised email they currently have (if they ever changed it)
+# Personal details, "change email" and verification status are all backed by the real account (table trading.users /
+# trading.verifications via auth.py), keyed by whichever account the visitor is logged in as -- not by the anonymous
+# mirror_sid cookie -- so they survive a restart/redeploy and come back the same from any browser once logged in again.
+import auth
 
-def _norm_email(e):
-    return (e or '').strip().lower()
-
-def _email_taken(vid, email):
-    owner = _CLAIMED_EMAILS.get(_norm_email(email))
-    return owner is not None and owner != vid
+def _logged_in_uid():
+    return auth.visitor_user_id(getattr(_CTX, 'sid', 'anon'))
 
 def _read_json_body(handler):
     n = int(handler.headers.get('Content-Length') or 0)
@@ -453,67 +447,48 @@ def _read_json_body(handler):
         return {}
 
 def _email_check(handler):
-    vid = getattr(_CTX, 'sid', 'anon')
     email = (_read_json_body(handler).get('emailAddress') or '').strip()
-    available = bool(EMAIL_RE.match(email)) and not _email_taken(vid, email)
+    available = bool(auth.EMAIL_RE.match(email)) and not auth.email_taken(email, exclude_id=_logged_in_uid())
     return _send_json(handler, available)
 
-def _email_save(handler):
-    vid = getattr(_CTX, 'sid', 'anon')
-    emails = _read_json_body(handler).get('emails') or []
-    email = ((emails[0] or {}).get('email') if emails and isinstance(emails[0], dict) else '') or ''
-    email = email.strip()
-    if not EMAIL_RE.match(email):
-        return _send_json(handler, {'message': 'Enter a valid email address.'}, status=422)
-    with _EMAIL_LOCK:
-        if _email_taken(vid, email):
-            return _send_json(handler, {'message': 'That email address is already in use.'}, status=409)
-        old = _VID_EMAIL.get(vid)
-        if old:
-            _CLAIMED_EMAILS.pop(old, None)
-        norm = _norm_email(email)
-        _CLAIMED_EMAILS[norm] = vid
-        _VID_EMAIL[vid] = norm
-    with _PERSONAL_LOCK:
-        _PERSONAL.setdefault(vid, {})['email'] = email
-    return _send_json(handler, _current_contact(vid))
+# Changing the email on file now goes through a one-time code sent to the CURRENT address (plus the authenticator code,
+# if 2FA is active) -- see /myigfe/mirror-email-otp.js, which intercepts the real app's save call and drives these two
+# endpoints instead, and auth.start_email_change() / confirm_email_change(). The original PUT endpoint the app would have
+# called directly is deliberately left unhandled: if the script ever failed to load, an email change should fail closed,
+# not apply unverified.
+def _email_otp_request(handler):
+    uid = _logged_in_uid()
+    if not uid:
+        return _send_json(handler, {'message': 'You need to be logged in to do that.'}, status=401)
+    new_email = (_read_json_body(handler).get('newEmail') or '').strip()
+    ok, err = auth.start_email_change(uid, new_email)
+    if not ok:
+        return _send_json(handler, {'message': err}, status=422)
+    import twofactor
+    return _send_json(handler, {'ok': True, 'needsAuthenticator': twofactor.is_active(getattr(_CTX, 'sid', 'anon'))})
 
-# Personal details shown once a visitor is logged in: whatever the sign-up form actually collected for them (name is never shown
-# on Personal details, only address/phone/email are, so only those are kept), so the dashboard reflects their own input rather
-# than always the same canned example. A visitor who never signed up (used a plain login link) still sees the generic example.
-_PERSONAL_LOCK = threading.Lock()
-_PERSONAL = {}                               # visitor id -> {'email','phone','country','address': {'line1','line2','town','postCode'}}
+def _email_otp_confirm(handler):
+    uid = _logged_in_uid()
+    if not uid:
+        return _send_json(handler, {'message': 'You need to be logged in to do that.'}, status=401)
+    body = _read_json_body(handler)
+    import twofactor
+    totp_ok, _msg = twofactor.verify(getattr(_CTX, 'sid', 'anon'), str(body.get('totp') or ''))
+    ok, err = auth.confirm_email_change(uid, str(body.get('code') or ''), totp_ok)
+    if not ok:
+        return _send_json(handler, {'message': err}, status=422)
+    return _send_json(handler, _current_contact(uid))
 
-def _capture_signup_details(vid, payload):
-    if vid == 'anon' or not isinstance(payload, dict):
-        return
-    email = str(payload.get('emailAddress') or payload.get('email') or '').strip()
-    phone = str(payload.get('phoneNumber') or '').strip()
-    country = str(payload.get('countryOfResidence') or payload.get('country') or '').strip()
-    addr = payload.get('address') if isinstance(payload.get('address'), dict) else {}
-    if not (email or phone or country or addr):
-        return
-    with _PERSONAL_LOCK:
-        rec = _PERSONAL.setdefault(vid, {})
-        if email: rec['email'] = email
-        if phone: rec['phone'] = phone
-        if country: rec['country'] = country
-        if addr:
-            a = rec.setdefault('address', {})
-            if addr.get('line1'): a['line1'] = str(addr['line1'])[:120]
-            if addr.get('line2'): a['line2'] = str(addr['line2'])[:120]
-            if addr.get('line3'): a['town'] = str(addr['line3'])[:80]
-            if addr.get('postCode'): a['postCode'] = str(addr['postCode'])[:20]
-
-def _current_contact(vid):
-    """this visitor's contact details: the recorded example, with anything they entered at sign-up or via Change email layered on top"""
+def _current_contact(uid):
+    """this visitor's contact details: the recorded example, with their real account's details layered on top (a visitor
+    who is not logged in -- should not normally happen, MyIG itself requires it -- just sees the generic example)"""
     hit = lookup('GET', '/_ext/api.ig.com/usermanagement/contactDetails', '')
     base = dict(hit[1]) if hit and isinstance(hit[1], dict) else {}
     base_addr = (base.get('addresses') or [{}])[0]
     base_email = (base.get('emails') or [{}])[0].get('email', '')
     base_phone = (base.get('telephones') or [{}])[0].get('number', '')
-    info = _PERSONAL.get(vid) or {}
-    addr = info.get('address') or {}
+    rec = auth.get_user(uid) if uid else None
+    addr = (rec or {}).get('address') or {}
     out = dict(base)
     out['addresses'] = [{
         'type': 'PRIMARY',
@@ -523,35 +498,33 @@ def _current_contact(vid):
         'postCode': addr.get('postCode') or base_addr.get('postCode', ''),
         'country': base_addr.get('country', 'GB'),
     }]
-    out['emails'] = [{'type': 'PRIMARY', 'email': info.get('email') or base_email}]
-    phone = info.get('phone') or base_phone
+    out['emails'] = [{'type': 'PRIMARY', 'email': (rec or {}).get('email') or base_email}]
+    phone = (rec or {}).get('phone') or base_phone
     if phone:
         out['telephones'] = [{'type': 'DAY', 'number': phone}]
     return out
 
 def _contact_details(handler):
-    vid = getattr(_CTX, 'sid', 'anon')
-    return _send_json(handler, _current_contact(vid))
+    return _send_json(handler, _current_contact(_logged_in_uid()))
 
-# Verification (Documents): which proofs this visitor has submitted, so the Verification tab can list only what is still outstanding,
-# and Documents stops claiming a proof is "Verified" before anything has actually been uploaded for it.
-_VERIFY_LOCK = threading.Lock()
-_VERIFIED = {}                               # visitor id -> set of submitted kinds ('identity', 'address')
+# Verification (Documents): which proofs this visitor has submitted, so the Verification tab can list only what is still
+# outstanding, and Documents stops claiming a proof is "Verified" before anything has actually been uploaded for it.
 VERIFICATION_KINDS = ({'kind': 'identity', 'label': 'Proof of identity'}, {'kind': 'address', 'label': 'Proof of address'})
 
 def _verification_status(handler):
-    vid = getattr(_CTX, 'sid', 'anon')
-    done = _VERIFIED.get(vid) or set()
+    uid = _logged_in_uid()
+    done = auth.verification_status(uid) if uid else set()
     return _send_json(handler, {'outstanding': [k for k in VERIFICATION_KINDS if k['kind'] not in done],
                                  'submitted': sorted(done)})
 
 def _verification_submit(handler):
-    vid = getattr(_CTX, 'sid', 'anon')
+    uid = _logged_in_uid()
+    if not uid:
+        return _send_json(handler, {'message': 'You need to be logged in to do that.'}, status=401)
     kind = (_read_json_body(handler).get('kind') or '').strip()
     if kind not in {k['kind'] for k in VERIFICATION_KINDS}:
         return _send_json(handler, {'message': 'Unknown document type.'}, status=400)
-    with _VERIFY_LOCK:
-        _VERIFIED.setdefault(vid, set()).add(kind)
+    auth.submit_verification(uid, kind)
     return _verification_status(handler)
 
 _PREFS_LOADED = set()
@@ -711,9 +684,77 @@ def _public_origin(handler):
     scheme = (handler.headers.get('X-Forwarded-Proto') or 'http').split(',')[0].strip()
     return '%s://%s' % (scheme, host)
 
+def _login(handler):
+    """the login page's own script (site/en/login/mirror-login.js) posts JSON here directly, not through the real
+    captured form's own submission pipeline: that one needs backend services this mirror does not have (an encryption-
+    key endpoint, a pubsub-driven SDK). As a backstop, a plain form-encoded post (the real page's own native fallback,
+    were it ever to fire) is also accepted, using the same account_id / nonEncryptedPassword field names it uses.
+    A wrong email or password comes back as an error; a correct one replaces the visitor's mirror_sid with the
+    account's own fixed one (auth.sid_for_user) and opens MyIG, exactly as a successful sign-up already does."""
+    as_json = 'application/json' in (handler.headers.get('Content-Type') or '')
+    if as_json:
+        body = _read_json_body(handler)
+        email, password = str(body.get('email') or ''), str(body.get('password') or '')
+    else:
+        from urllib.parse import parse_qs
+        n = int(handler.headers.get('Content-Length') or 0)
+        fields = parse_qs((handler.rfile.read(n) if n else b'').decode('utf-8', 'replace'))
+        email, password = (fields.get('account_id') or [''])[0].strip(), (fields.get('nonEncryptedPassword') or [''])[0]
+    uid, _err = auth.authenticate(email, password)
+    if uid is None:
+        if as_json:
+            return _send_json(handler, {'ok': False, 'message': 'Incorrect email or password.'})
+        handler.send_response(302); handler.send_header('Location', '/en/login/?error=1'); handler.end_headers()
+        return True
+    handler._force_sid = auth.sid_for_user(uid)
+    auth.link_visitor(handler._force_sid, uid)
+    if as_json:
+        return _send_json(handler, {'ok': True, 'redirect': '/en/myig/dashboard/'})
+    handler.send_response(302); handler.send_header('Location', '/en/myig/dashboard/'); handler.end_headers()
+    return True
+
+def _maybe_create_account(vid, handler, payload):
+    """the form's first step carries name, email, and password together: enough to create a real, login-capable account
+    (table trading.users via auth.py) right away, rather than only remembering it for the welcome email as before.
+    -> the sid to keep using: the account's own fixed one, once it exists; otherwise whatever was passed in unchanged."""
+    if not isinstance(payload, dict):
+        return vid
+    email = str(payload.get('emailAddress') or payload.get('email') or '').strip()
+    password = str(payload.get('password') or '')
+    if not email or not password:
+        return vid
+    uid, _err = auth.create_user(email, password,
+                                  first=str(payload.get('firstName') or payload.get('firstname') or payload.get('forename') or '').strip(),
+                                  last=str(payload.get('lastName') or payload.get('surname') or '').strip(),
+                                  country=str(payload.get('countryOfResidence') or payload.get('country') or '').strip())
+    if uid is None:                             # already registered (or invalid input): leave the visitor signed out of it
+        return vid
+    real_sid = auth.sid_for_user(uid)
+    auth.link_visitor(real_sid, uid)            # sign-up logs straight in, the same as a successful login would
+    handler._force_sid = real_sid
+    _CTX.sid = real_sid
+    return real_sid
+
+def _save_contact_from_signup(uid, payload):
+    """later steps add phone / country / address to the same application; merge them into the account, not replace it"""
+    if not isinstance(payload, dict):
+        return
+    phone = str(payload.get('phoneNumber') or '').strip()
+    country = str(payload.get('countryOfResidence') or payload.get('country') or '').strip()
+    addr_in = payload.get('address') if isinstance(payload.get('address'), dict) else {}
+    addr = dict((auth.get_user(uid) or {}).get('address') or {})
+    if addr_in.get('line1'): addr['line1'] = str(addr_in['line1'])[:120]
+    if addr_in.get('line2'): addr['line2'] = str(addr_in['line2'])[:120]
+    if addr_in.get('line3'): addr['town'] = str(addr_in['line3'])[:80]
+    if addr_in.get('postCode'): addr['postCode'] = str(addr_in['postCode'])[:20]
+    if not (phone or country or addr):
+        return
+    auth.update_contact(uid, phone=phone or None, country=country or None, address=addr or None)
+
 def _signup(handler, method, path):
-    """the onboarding form's application calls: the first step creates an application (its own id, so applications do not share one), the last step
-    ('completed': true) triggers the welcome email (welcome.py).  Everything else about the replies stays as recorded."""
+    """the onboarding form's application calls: the first step creates an application (its own id, so applications do not share one) and,
+    now that it carries a password too, a real account (_maybe_create_account); the last step ('completed': true) triggers the welcome
+    email (welcome.py). Everything else about the replies stays as recorded."""
     m = re.search(r'(?:^|/)productapplicationsgateway/personal/application(?:/([^/?]+))?/?$', path)
     if not m or method not in ('POST', 'PUT'):
         return False
@@ -733,11 +774,14 @@ def _signup(handler, method, path):
     if method == 'POST':
         app_id = uuid.uuid4().hex[:16].upper()
         welcome.capture(app_id, j)
+        vid = _maybe_create_account(vid, handler, j)
     else:
         app_id = m.group(1) or base.get('applicationId') or ''
         if isinstance(j, dict) and j.get('completed') is True:
             welcome.complete(app_id, _public_origin(handler))
-    _capture_signup_details(vid, j)
+    uid = auth.visitor_user_id(vid)
+    if uid:
+        _save_contact_from_signup(uid, j)
     return _send_json(handler, dict(base, applicationId=app_id))
 
 def _research(handler, method, path):
@@ -948,6 +992,8 @@ def respond(handler, method):
         handler.send_header('Set-Cookie', 'mirror_2fa_ok=; Path=/; Max-Age=0')          # a fresh sign-in next time asks for the code again
         handler.send_header('Content-Length', '2'); handler.end_headers(); handler.wfile.write(data)
         return True
+    if path.endswith('/dealing/pd/login.htm') and method == 'POST':  # the real login form (site/en/login): a real, checked account, not a placeholder
+        return _login(handler)
     if path.startswith('/translations/v4/fe-onboarding-form/'):      # the form's own labels (public), taken from the recorded page data
         data = open(os.path.join(HERE, 'mock', 'onboarding_translations.json'), 'rb').read()
         handler.send_response(200); handler.send_header('Content-Type', 'application/json; charset=utf-8')
@@ -969,14 +1015,16 @@ def respond(handler, method):
     api_path = re.sub(r'^/_ext/[^/]+(/.*)$', r'\1', path)   # MyIG calls these through /_ext/api.ig.com/... (see site/en/myig/api/endpoints)
     if api_path == '/productapplicationsgateway/email/check' and method == 'POST':
         return _email_check(handler)
-    if api_path == '/usermanagement/contactDetails/email' and method == 'PUT':
-        return _email_save(handler)
     if api_path == '/usermanagement/contactDetails' and method == 'GET':
         return _contact_details(handler)
     if path == '/_mirror/verification' and method == 'GET':
         return _verification_status(handler)
     if path == '/_mirror/verification/submit' and method == 'POST':
         return _verification_submit(handler)
+    if path == '/_mirror/email-otp/request' and method == 'POST':
+        return _email_otp_request(handler)
+    if path == '/_mirror/email-otp/confirm' and method == 'POST':
+        return _email_otp_confirm(handler)
     if path == '/_mirror/prices' and method in ('GET', 'POST'):
         return _price_items(handler, method)
     hit = lookup(method, path, handler.path.partition('?')[2].split('#')[0])

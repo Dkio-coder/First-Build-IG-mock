@@ -272,6 +272,164 @@ def twofa_get(sid, timeout=3.0):
     return {'secret': r[0], 'active': bool(r[1])} if r else None
 
 
+def _fetchone(sql, params, timeout=5.0):
+    """one read, on the same connection and lock as load()/twofa_get() etc.; None on any failure (including a busy lock)"""
+    if not _read['lock'].acquire(timeout=timeout):
+        return None
+    try:
+        return _reader().execute(sql, params).fetchone()
+    except Exception as e:
+        _read['conn'] = None
+        _warn('query failed: %s' % type(e).__name__)
+        return None
+    finally:
+        _read['lock'].release()
+
+
+def _run(sql, params, timeout=5.0):
+    """one write that needs to happen right away (unlike enqueue()/enqueue_pref(), which batch); True on success"""
+    if not _read['lock'].acquire(timeout=timeout):
+        return False
+    try:
+        _reader().execute(sql, params)
+        return True
+    except Exception as e:
+        _read['conn'] = None
+        _warn('statement failed: %s' % type(e).__name__)
+        return False
+    finally:
+        _read['lock'].release()
+
+
+# ----------------------------------------------------------------------------------------------- real accounts (sign-up / log in)
+def _user_row(r):
+    return {'id': str(r[0]), 'email': r[1], 'password_hash': r[2], 'first': r[3] or '', 'last': r[4] or '', 'country': r[5] or '',
+            'phone': r[6] or '', 'address': r[7] or {}}
+
+
+_USER_COLS = 'id, email, password_hash, first_name, last_name, country, phone, address'
+
+
+def user_create(email, password_hash, first=None, last=None, country=None):
+    """create an account (email must already be lowercased) -> its id, or None if that email is taken or the database is down"""
+    if not enabled():
+        return None
+    row = _fetchone('insert into trading.users (email, password_hash, first_name, last_name, country) values (%s, %s, %s, %s, %s) '
+                     'on conflict (email) do nothing returning id', (email, password_hash, first, last, country))
+    return str(row[0]) if row else None
+
+
+def user_by_email(email):
+    """a stored account as a dict (see _user_row), or None.  `email` must already be lowercased."""
+    if not enabled():
+        return None
+    row = _fetchone('select %s from trading.users where email = %%s' % _USER_COLS, (email,))
+    return _user_row(row) if row else None
+
+
+def user_by_id(user_id):
+    if not enabled():
+        return None
+    row = _fetchone('select %s from trading.users where id = %%s' % _USER_COLS, (user_id,))
+    return _user_row(row) if row else None
+
+
+def user_email_taken(email, exclude_id=None):
+    """is this (already-lowercased) email registered to a different account than exclude_id?"""
+    if not enabled():
+        return False
+    row = (_fetchone('select 1 from trading.users where email = %s and id != %s', (email, exclude_id)) if exclude_id else
+           _fetchone('select 1 from trading.users where email = %s', (email,)))
+    return bool(row)
+
+
+def user_update(user_id, email=None, first=None, last=None, country=None, phone=None, address=None):
+    """change only the given fields (email must already be lowercased and checked for uniqueness by the caller)"""
+    if not enabled():
+        return False
+    sets, params = [], []
+    for col, val in (('email', email), ('first_name', first), ('last_name', last), ('country', country), ('phone', phone)):
+        if val is not None:
+            sets.append(col + ' = %s')
+            params.append(val)
+    if address is not None:
+        sets.append('address = %s')
+        params.append(Jsonb(address))
+    if not sets:
+        return True
+    params.append(user_id)
+    return _run('update trading.users set %s where id = %%s' % ', '.join(sets), params)
+
+
+def visitor_set_user(sid, user_id):
+    """mark this visitor's cookie as logged in, as this account (also used right after sign-up, to log straight in)"""
+    if not enabled() or not valid_sid(sid):
+        return False
+    return _run('insert into trading.visitors (sid, user_id) values (%s, %s) '
+                'on conflict (sid) do update set user_id = excluded.user_id, last_seen_at = now()', (sid, user_id))
+
+
+def visitor_user_id(sid):
+    """the account this visitor is logged in as, or None (also None, harmlessly, if the database cannot be read)"""
+    if not enabled() or _state['ok'] is False or not valid_sid(sid):
+        return None
+    row = _fetchone('select user_id from trading.visitors where sid = %s', (sid,))
+    return str(row[0]) if row and row[0] else None
+
+
+def verify_submit(user_id, kind):
+    if not enabled():
+        return False
+    return _run('insert into trading.verifications (user_id, kind) values (%s, %s) on conflict (user_id, kind) do nothing', (user_id, kind))
+
+
+def verify_status(user_id):
+    """verification kinds already submitted, as a set; empty, harmlessly, if the database cannot be read"""
+    if not enabled() or _state['ok'] is False:
+        return set()
+    if not _read['lock'].acquire(timeout=5.0):
+        return set()
+    try:
+        rows = _reader().execute('select kind from trading.verifications where user_id = %s', (user_id,)).fetchall()
+    except Exception:
+        _read['conn'] = None
+        return set()
+    finally:
+        _read['lock'].release()
+    return {r[0] for r in rows}
+
+
+def email_otp_put(user_id, code_hash, new_email, ttl=600):
+    """queue the one-time code just emailed to the account's current address, replacing any earlier pending one"""
+    if not enabled():
+        return False
+    return _run('insert into trading.email_otps (user_id, code_hash, new_email, expires_at, attempts) '
+                'values (%s, %s, %s, now() + make_interval(secs => %s), 0) on conflict (user_id) do update set '
+                'code_hash = excluded.code_hash, new_email = excluded.new_email, expires_at = excluded.expires_at, attempts = 0',
+                (user_id, code_hash, new_email, ttl))
+
+
+def email_otp_get(user_id):
+    if not enabled() or _state['ok'] is False:
+        return None
+    row = _fetchone('select code_hash, new_email, expires_at, attempts from trading.email_otps where user_id = %s', (user_id,))
+    return {'code_hash': row[0], 'new_email': row[1], 'expires_at': row[2], 'attempts': row[3]} if row else None
+
+
+def email_otp_bump(user_id):
+    """count a wrong attempt -> the new attempt count, or None if there is no pending code"""
+    if not enabled():
+        return None
+    row = _fetchone('update trading.email_otps set attempts = attempts + 1 where user_id = %s returning attempts', (user_id,))
+    return row[0] if row else None
+
+
+def email_otp_clear(user_id):
+    if not enabled():
+        return
+    _run('delete from trading.email_otps where user_id = %s', (user_id,))
+
+
 def active_sids():
     """accounts (Demo and Live) that have open positions or working orders: their stops and expiries must keep running after a restart"""
     with _read['lock']:
