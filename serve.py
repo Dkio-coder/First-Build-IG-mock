@@ -184,6 +184,10 @@ class H(http.server.SimpleHTTPRequestHandler):
             _m='demo' if ('accountId=MIRR0D' in self.path or '/_ext/demo.ig.com/' in path or '/goto/demo-' in path) else 'live'
             self._wtp_cookie=True; self._clear_mode=False; self._cookie_mode=_m
             self.send_response(302); self.send_header('Location','/web-platform/'); self.send_header('Set-Cookie','mirror_mode=%s; Path=/; SameSite=Lax'%_m); self.end_headers(); return
+        # MyIG and the platform are only reached, normally, through the gated redirects above -- but a visitor can still type
+        # one of their URLs directly, so check again here too (API calls under /en/myig/api/ get their own 401 from mockapi.py)
+        if ((path.startswith('/en/myig/') and not path.startswith('/en/myig/api/')) or path.rstrip('/')=='/web-platform' or path.startswith('/web-platform/')) and not _logged_in(self):
+            self.send_response(302); self.send_header('Location','/en/login/?next='+quote(self.path,safe='')); self.end_headers(); return
         # the platform itself needs an opened account: none yet -> MyIG dashboard, where the account is picked
         if path.rstrip('/')=='/web-platform' and not _mode_of(self):
             self.send_response(302); self.send_header('Location','/en/myig/dashboard/'); self.end_headers(); return

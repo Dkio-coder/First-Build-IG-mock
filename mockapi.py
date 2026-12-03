@@ -41,6 +41,23 @@ def norm_path(host, path):          # must stay identical to tools/extract_dash.
 def is_api(path):
     return path.startswith(API_PREFIXES)
 
+# Of the API prefixes above, these carry one visitor's own account/trading data (balances, session, settings,
+# statements, deal history...) rather than public market data or pre-login calls, and reach mockapi.respond()'s
+# generic recorded-shape fallback rather than one of its own dedicated, already-gated handlers (_trade, _prefs,
+# _contact_details, ...). None of them are used by any page outside MyIG/the trading platform (checked against
+# every public page in site/en). A visitor with no real, logged-in account (auth.py) gets a plain 401 instead.
+AUTH_REQUIRED_PREFIXES = ('/ws-ma-proxy/', '/myig/api/', '/en/myig/api/', '/findergateway/', '/wtp-gateway/', '/chart/',
+                          '/deal/', '/clientsecurity/', '/platform-reporting-gateway/', '/pnl-legacy/', '/myaccount/',
+                          '/statements/', '/usermanagement/', '/dgs-api/', '/_ext/charts.ig.com/settings')
+# ... except these specific ones, which must stay reachable by anyone: a public legal document, linked from every
+# public page's footer, that happens to sit under /usermanagement/.
+AUTH_PUBLIC_PREFIXES = ('/usermanagement/customeragreements',)
+
+def needs_auth(path, api_path):
+    if api_path.startswith(AUTH_PUBLIC_PREFIXES):
+        return False
+    return path.startswith(AUTH_REQUIRED_PREFIXES) or api_path.startswith(AUTH_REQUIRED_PREFIXES)
+
 def _qkey(path, query):          # must stay identical to qkey() in tools/extract_dash.py
     from urllib.parse import parse_qs
     q = parse_qs(query)
@@ -480,8 +497,7 @@ def _email_otp_confirm(handler):
     return _send_json(handler, _current_contact(uid))
 
 def _current_contact(uid):
-    """this visitor's contact details: the recorded example, with their real account's details layered on top (a visitor
-    who is not logged in -- should not normally happen, MyIG itself requires it -- just sees the generic example)"""
+    """this visitor's contact details: the recorded example, with their real account's details layered on top"""
     hit = lookup('GET', '/_ext/api.ig.com/usermanagement/contactDetails', '')
     base = dict(hit[1]) if hit and isinstance(hit[1], dict) else {}
     base_addr = (base.get('addresses') or [{}])[0]
@@ -505,7 +521,10 @@ def _current_contact(uid):
     return out
 
 def _contact_details(handler):
-    return _send_json(handler, _current_contact(_logged_in_uid()))
+    uid = _logged_in_uid()
+    if not uid:
+        return _send_json(handler, {'message': 'You need to be logged in to do that.'}, status=401)
+    return _send_json(handler, _current_contact(uid))
 
 # Verification (Documents): which proofs this visitor has submitted, so the Verification tab can list only what is still
 # outstanding, and Documents stops claiming a proof is "Verified" before anything has actually been uploaded for it.
@@ -513,7 +532,9 @@ VERIFICATION_KINDS = ({'kind': 'identity', 'label': 'Proof of identity'}, {'kind
 
 def _verification_status(handler):
     uid = _logged_in_uid()
-    done = auth.verification_status(uid) if uid else set()
+    if not uid:
+        return _send_json(handler, {'message': 'You need to be logged in to do that.'}, status=401)
+    done = auth.verification_status(uid)
     return _send_json(handler, {'outstanding': [k for k in VERIFICATION_KINDS if k['kind'] not in done],
                                  'submitted': sorted(done)})
 
@@ -551,6 +572,8 @@ def _prefs(handler, method, path):
     m = re.match(r'^/usermanagement/preferences/([A-Za-z_]+)/?$', path)
     if not m or method not in ('GET', 'PUT', 'POST'):
         return False
+    if _logged_in_uid() is None:
+        return _send_json(handler, {'message': 'You need to be logged in to do that.'}, status=401)
     key = (getattr(_CTX, 'sid', 'anon'), _mode(), m.group(1))
     _load_prefs_once(key[0])
     if method in ('PUT', 'POST'):
@@ -862,6 +885,10 @@ def _trade(handler, method, path):
         return True
     if path == '/_mirror/changes' and method == 'POST':
         return _changes(handler)
+    # everything below is this visitor's own account: balances, 2FA, deposits/withdrawals, deals, positions and orders.
+    # Above this line is public market data (sentiment, news, changes) and sign-up, which stay open to anyone.
+    if _logged_in_uid() is None and (path.startswith('/_mirror/') or path.startswith('/nwtpdeal/')):
+        return _send_json(handler, {'message': 'You need to be logged in to do that.'}, status=401)
     if path == '/_mirror/account' and method == 'GET':                  # the figures of both accounts: the Demo ones at the top, the Live ones under 'live'
         return _send_json(handler, dict(tradesvc.account(tradesvc.key(vid, 'demo')), live=tradesvc.account(tradesvc.key(vid, 'live'))))
     if path == '/_mirror/2fa/status' and method == 'GET':               # does withdrawing from this visitor's Live account need a code?
@@ -1010,8 +1037,11 @@ def respond(handler, method):
         if n: handler.rfile.read(n)
         handler.send_response(204); handler.send_header('Cache-Control', 'no-store'); handler.end_headers()
         return True
-    if path == '/findergateway/v2/instruments' and method == 'GET' and _option_chain(handler):
-        return True
+    if path == '/findergateway/v2/instruments' and method == 'GET':
+        if _logged_in_uid() is None:
+            return _send_json(handler, {'message': 'You need to be logged in to do that.'}, status=401)
+        if _option_chain(handler):
+            return True
     api_path = re.sub(r'^/_ext/[^/]+(/.*)$', r'\1', path)   # MyIG calls these through /_ext/api.ig.com/... (see site/en/myig/api/endpoints)
     if api_path == '/productapplicationsgateway/email/check' and method == 'POST':
         return _email_check(handler)
@@ -1027,6 +1057,8 @@ def respond(handler, method):
         return _email_otp_confirm(handler)
     if path == '/_mirror/prices' and method in ('GET', 'POST'):
         return _price_items(handler, method)
+    if needs_auth(path, api_path) and _logged_in_uid() is None:
+        return _send_json(handler, {'message': 'You need to be logged in to do that.'}, status=401)
     hit = lookup(method, path, handler.path.partition('?')[2].split('#')[0])
     if hit is None and not is_api(path):
         return False
