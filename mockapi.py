@@ -159,7 +159,7 @@ def session_cookies(mode='live'):
         {'authenticated': {'authenticator': 'authenticator:platform', 'cst': 'mirror-cst', 'xst': 'mirror-xst', 'accountId': acc}}, separators=(',', ':')), safe='')
     return ['wtp:session=' + v + '; Path=/']
 SESSION_COOKIES = session_cookies('live')
-SESSION_FIELDS = {'authenticationStatus': 'AUTHENTICATED', 'clientLocale': 'en_GB', 'currentAccountId': 'MIRR0R', 'currencyIsoCode': 'GBP',
+SESSION_FIELDS = {'authenticationStatus': 'AUTHENTICATED', 'clientLocale': 'en-GB', 'currentAccountId': 'MIRR0R', 'currencyIsoCode': 'GBP',
                   'currencySymbol': '\u00a3', 'accountLabelType': 'CFD',
                   'webSiteId': 'inm', 'igCompany': 'ig', 'siteType': 'CFD', 'trackingId': 'mirror', 'timezoneOffset': 0,
                   'swapBand': 1}      # placeholder: the price-column list is built from SWAP_<band>_LONG/SHORT; 0 leaves it empty
