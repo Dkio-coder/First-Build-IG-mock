@@ -11,32 +11,57 @@
   .card{border:1px solid var(--line);border-radius:8px;margin:0 0 18px;max-width:620px}
   .card .hd{padding:14px 16px;border-bottom:1px solid var(--line)}
   .body{padding:16px}
+  .figure{font-size:22px;font-weight:700}
+
+  .methods{border:1px solid var(--line);border-radius:8px;max-width:620px;overflow:hidden;margin:0 0 18px}
+  .method-row{display:flex;align-items:center;gap:14px;padding:16px;cursor:pointer;background:#fff;border:0;width:100%;text-align:left;font:inherit;color:inherit}
+  .method-row+.method-row{border-top:1px solid var(--line)}
+  .method-row:hover{background:#fafbfc}
+  .method-row .icon{width:32px;height:32px;border-radius:50%;background:#eef2f6;display:flex;align-items:center;justify-content:center;font-size:16px}
+  .method-row .lbl{flex:1;font-weight:500}
+  .method-row .chev{color:var(--mute);font-size:18px}
+
+  .panel{border:1px solid var(--line);border-radius:8px;max-width:620px;margin:0 0 18px;padding:16px;display:none}
+  .panel.show{display:block}
+  .unavailable{background:#fbe9e7;border:1px solid #f3c6c1;border-radius:6px;padding:14px 16px;color:var(--err);font-size:14px}
+
   .row{margin:0 0 14px}
   label{display:block;font-size:13px;font-weight:600;margin:0 0 5px}
   input[type=number]{font:inherit;width:100%;max-width:260px;padding:9px 10px;border:1px solid #b9c2c9;border-radius:4px}
   input:focus{outline:2px solid var(--blue);outline-offset:1px}
-  button{font:inherit;font-weight:600;color:#fff;background:var(--blue);border:0;border-radius:4px;padding:10px 18px;cursor:pointer}
-  .figure{font-size:22px;font-weight:700}
+  button.deposit{font:inherit;font-weight:600;color:#fff;background:var(--blue);border:0;border-radius:4px;padding:10px 18px;cursor:pointer}
   .msg{margin-top:12px;font-size:14px;border-radius:6px;padding:10px 12px}
   .msg.err{background:#fbe9e7;color:var(--err)} .msg.ok{background:#e4f4ea;color:var(--ok)}
 </style></head><body>
 
 <h1>Deposit funds</h1>
 <p class="lead">Add funds to your Live account.</p>
-<div class="note" style="background:#f2f6fd;border:1px solid #cfe0fb;border-radius:6px;padding:12px 14px;margin:0 0 24px;max-width:620px;font-size:14px">Deposits are only accepted from the payment method on your account.</div>
 
 <div class="card"><div class="hd"><h2>Current funds</h2></div><div class="body">
   <div class="figure" id="funds">$–</div>
 </div></div>
 
-<div class="card"><div class="hd"><h2>Deposit</h2></div><div class="body">
+<div class="methods">
+  <button class="method-row" id="row-card" data-e2e="deposit-card">
+    <span class="icon">&#128179;</span><span class="lbl">Card / Bank</span><span class="chev">&rsaquo;</span>
+  </button>
+  <button class="method-row" id="row-crypto" data-e2e="deposit-crypto">
+    <span class="icon">&#8383;</span><span class="lbl">Cryptocurrency</span><span class="chev">&rsaquo;</span>
+  </button>
+</div>
+
+<div class="panel" id="panel-card">
+  <div class="unavailable">This payment method is temporarily unavailable and will be restored shortly. We apologise for any inconvenience this may cause.<br><br>In the meantime, please use another available payment method to complete your deposit.</div>
+</div>
+
+<div class="panel" id="panel-crypto">
   <div class="row">
     <label for="amount">Amount (USD)</label>
     <input type="number" id="amount" min="0.01" step="0.01" placeholder="0.00">
   </div>
-  <button id="btn-deposit">Deposit</button>
+  <button class="deposit" id="btn-deposit">Deposit</button>
   <div id="msg"></div>
-</div></div>
+</div>
 
 <script>
 (function () {
@@ -44,6 +69,12 @@
   function $(id) { return document.getElementById(id); }
   function money(n) { return '$' + Number(n || 0).toFixed(2); }
   function msg(text, ok) { $('msg').className = 'msg ' + (ok ? 'ok' : 'err'); $('msg').textContent = text; }
+
+  function showPanel(id) {
+    document.querySelectorAll('.panel').forEach(function (p) { p.classList.toggle('show', p.id === id); });
+  }
+  $('row-card').addEventListener('click', function () { showPanel('panel-card'); });
+  $('row-crypto').addEventListener('click', function () { showPanel('panel-crypto'); });
 
   function refreshFunds() {
     fetch('/_mirror/account', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {

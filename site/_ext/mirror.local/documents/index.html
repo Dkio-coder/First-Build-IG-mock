@@ -11,7 +11,7 @@
   .card{border:1px solid var(--line);border-radius:8px;margin:0 0 18px;max-width:760px}
   .card h2{font-size:17px;margin:0;padding:14px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}
   .badge{font-size:12px;font-weight:600;padding:3px 9px;border-radius:12px;white-space:nowrap}
-  .b-ok{background:#e4f4ea;color:var(--ok)} .b-wait{background:#fdf1d6;color:var(--wait)}
+  .b-ok{background:#e4f4ea;color:var(--ok)} .b-wait{background:#fdf1d6;color:var(--wait)} .b-off{background:#eceff1;color:var(--mute)}
   .body{padding:14px 16px}
   .body p{margin:0 0 10px;color:var(--mute);font-size:14px}
   ul.acc{margin:0 0 14px;padding-left:18px;color:var(--mute);font-size:14px}
@@ -26,14 +26,14 @@
 <h1>Documents</h1>
 <p class="lead">Upload the documents we need to verify your identity and address. Accepted formats: JPG, PNG or PDF, up to 10 MB each.</p>
 
-<div class="card"><h2>Proof of identity <span class="badge b-ok">Verified</span></h2><div class="body">
+<div class="card" data-kind-id="identity"><h2>Proof of identity <span class="badge b-off">Outstanding</span></h2><div class="body">
   <p>A valid government-issued photo ID, showing your full name, date of birth and expiry date.</p>
   <ul class="acc"><li>Passport</li><li>Driving licence (photo card)</li><li>National identity card</li></ul>
   <div class="drop" data-kind="Proof of identity"><b>Choose a file</b> or drop it here<br><small>Replace or add another document</small><input type="file" hidden accept=".jpg,.jpeg,.png,.pdf"></div>
   <ul class="files"></ul>
 </div></div>
 
-<div class="card"><h2>Proof of address <span class="badge b-ok">Verified</span></h2><div class="body">
+<div class="card" data-kind-id="address"><h2>Proof of address <span class="badge b-off">Outstanding</span></h2><div class="body">
   <p>A document dated within the last 3 months showing your name and current address.</p>
   <ul class="acc"><li>Utility bill (gas, electricity, water, landline)</li><li>Bank or credit card statement</li><li>Council tax or government letter</li></ul>
   <div class="drop" data-kind="Proof of address"><b>Choose a file</b> or drop it here<br><small>Replace or add another document</small><input type="file" hidden accept=".jpg,.jpeg,.png,.pdf"></div>
@@ -41,19 +41,34 @@
 </div></div>
 
 <script>
-document.querySelectorAll('.drop').forEach(function(d){
-  var input=d.querySelector('input'), list=d.parentNode.querySelector('.files'), badge=d.closest('.card').querySelector('.badge');
-  function add(f){
-    if(!/\.(jpe?g|png|pdf)$/i.test(f.name)){alert('Please choose a JPG, PNG or PDF file.');return}
-    if(f.size>10*1024*1024){alert('That file is larger than 10 MB.');return}
-    var li=document.createElement('li'); li.innerHTML='<span></span><span class="badge b-wait">Under review</span>';
-    li.firstChild.textContent=f.name+' ('+Math.max(1,Math.round(f.size/1024))+' KB)'; list.appendChild(li);
-    badge.className='badge b-wait'; badge.textContent='Under review';
+(function () {
+  'use strict';
+  function markSubmitted(kind) {
+    var card = document.querySelector('.card[data-kind-id="' + kind + '"]');
+    if (!card) return;
+    var badge = card.querySelector('h2 .badge');
+    badge.className = 'badge b-wait'; badge.textContent = 'Under review';
   }
-  d.addEventListener('click',function(){input.click()});
-  input.addEventListener('change',function(){Array.prototype.forEach.call(input.files,add);input.value=''});
-  d.addEventListener('dragover',function(e){e.preventDefault();d.classList.add('over')});
-  d.addEventListener('dragleave',function(){d.classList.remove('over')});
-  d.addEventListener('drop',function(e){e.preventDefault();d.classList.remove('over');Array.prototype.forEach.call(e.dataTransfer.files,add)});
-});
+  fetch('/_mirror/verification', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+    (d.submitted || []).forEach(markSubmitted);
+  }).catch(function () {});
+
+  document.querySelectorAll('.drop').forEach(function (d) {
+    var input = d.querySelector('input'), list = d.parentNode.querySelector('.files'), kindId = d.closest('.card').dataset.kindId;
+    function add(f) {
+      if (!/\.(jpe?g|png|pdf)$/i.test(f.name)) { alert('Please choose a JPG, PNG or PDF file.'); return; }
+      if (f.size > 10 * 1024 * 1024) { alert('That file is larger than 10 MB.'); return; }
+      var li = document.createElement('li'); li.innerHTML = '<span></span><span class="badge b-wait">Under review</span>';
+      li.firstChild.textContent = f.name + ' (' + Math.max(1, Math.round(f.size / 1024)) + ' KB)'; list.appendChild(li);
+      fetch('/_mirror/verification/submit', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: kindId })
+      }).then(function () { markSubmitted(kindId); });
+    }
+    d.addEventListener('click', function () { input.click(); });
+    input.addEventListener('change', function () { Array.prototype.forEach.call(input.files, add); input.value = ''; });
+    d.addEventListener('dragover', function (e) { e.preventDefault(); d.classList.add('over'); });
+    d.addEventListener('dragleave', function () { d.classList.remove('over'); });
+    d.addEventListener('drop', function (e) { e.preventDefault(); d.classList.remove('over'); Array.prototype.forEach.call(e.dataTransfer.files, add); });
+  });
+})();
 </script></body></html>

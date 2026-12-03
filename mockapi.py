@@ -187,8 +187,9 @@ def _acct_mode(path):
     """Which account a client-account request is about: the MyIG dashboard asks the Live host (plain path) and the Demo host (/_ext/demo.ig.com/...)
     separately; the trading platform asks the plain path and gets whichever account was opened (mirror_mode cookie)."""
     q = getattr(_CTX, 'query', '')
-    if path.startswith('/_ext/demo.ig.com/') or 'accountId=MIRR0D' in q: return 'demo'
-    if 'accountId=' in q or '/en/myig/' in getattr(_CTX, 'referer', ''): return 'live'
+    ref = getattr(_CTX, 'referer', '')
+    if path.startswith('/_ext/demo.ig.com/') or 'accountId=MIRR0D' in q or '/myig/demo/' in ref: return 'demo'
+    if 'accountId=' in q or '/en/myig/' in ref: return 'live'
     return _mode()
 
 def _session_overrides(path, body):
@@ -217,13 +218,15 @@ ACCOUNT_FUNCS = [{'key': k, 'active': True, 'config': c} for k, c in (
     ('account-overview', {}), ('corporate-actions', {'tabActive': True, 'tabUpcoming': True, 'tabExpired': True}), ('verify-documents', {}), ('history', {}),
     ('statements', {'JTM': False}), ('payments-card-list', _RB), ('payments-cash-in-transit', _RB), ('payments-currency-conversion', _RB),
     ('payments-deposit', _RB), ('payments-verification', _RB), ('payments-withdraw', _RB))]
-# the Demo account page has no withdrawals, cards, currency conversion, proof of payment or corporate actions (nothing to withdraw, convert or hold on a practice account)
-DEMO_HIDDEN = {'payments-withdraw', 'payments-card-list', 'payments-currency-conversion', 'payments-cash-in-transit', 'corporate-actions'}
+# the Demo account page has no withdrawals, cards, currency conversion, proof of payment, deposits, verification or corporate actions
+# (nothing to withdraw, convert, hold, fund or verify on a practice account -- and so no "Payments" group either, once none of its items are left)
+DEMO_HIDDEN = {'payments-withdraw', 'payments-card-list', 'payments-currency-conversion', 'payments-cash-in-transit', 'corporate-actions',
+               'payments-deposit', 'payments-verification'}
 ACCOUNT_FUNCS_DEMO = [f for f in ACCOUNT_FUNCS if f['key'] not in DEMO_HIDDEN]
 
 _OWN_PAGES = {'payments-withdraw': '/_ext/mirror.local/withdraw/index.html', 'verify-documents': '/_ext/mirror.local/documents/index.html',
               'payments-deposit': '/_ext/mirror.local/deposit/index.html', 'payments-card-list': '/_ext/mirror.local/cards/index.html',
-              'payments-currency-conversion': '/_ext/mirror.local/currency/index.html'}
+              'payments-currency-conversion': '/_ext/mirror.local/currency/index.html', 'payments-verification': '/_ext/mirror.local/verification/index.html'}
 
 def _account_funcs(mode):
     """some of the real payments screen's destinations (viewId 'roadblocks') have nothing behind them here; the ones we have built our own
@@ -529,6 +532,27 @@ def _current_contact(vid):
 def _contact_details(handler):
     vid = getattr(_CTX, 'sid', 'anon')
     return _send_json(handler, _current_contact(vid))
+
+# Verification (Documents): which proofs this visitor has submitted, so the Verification tab can list only what is still outstanding,
+# and Documents stops claiming a proof is "Verified" before anything has actually been uploaded for it.
+_VERIFY_LOCK = threading.Lock()
+_VERIFIED = {}                               # visitor id -> set of submitted kinds ('identity', 'address')
+VERIFICATION_KINDS = ({'kind': 'identity', 'label': 'Proof of identity'}, {'kind': 'address', 'label': 'Proof of address'})
+
+def _verification_status(handler):
+    vid = getattr(_CTX, 'sid', 'anon')
+    done = _VERIFIED.get(vid) or set()
+    return _send_json(handler, {'outstanding': [k for k in VERIFICATION_KINDS if k['kind'] not in done],
+                                 'submitted': sorted(done)})
+
+def _verification_submit(handler):
+    vid = getattr(_CTX, 'sid', 'anon')
+    kind = (_read_json_body(handler).get('kind') or '').strip()
+    if kind not in {k['kind'] for k in VERIFICATION_KINDS}:
+        return _send_json(handler, {'message': 'Unknown document type.'}, status=400)
+    with _VERIFY_LOCK:
+        _VERIFIED.setdefault(vid, set()).add(kind)
+    return _verification_status(handler)
 
 _PREFS_LOADED = set()
 _PREFS_LOCK = threading.Lock()
@@ -949,6 +973,10 @@ def respond(handler, method):
         return _email_save(handler)
     if api_path == '/usermanagement/contactDetails' and method == 'GET':
         return _contact_details(handler)
+    if path == '/_mirror/verification' and method == 'GET':
+        return _verification_status(handler)
+    if path == '/_mirror/verification/submit' and method == 'POST':
+        return _verification_submit(handler)
     if path == '/_mirror/prices' and method in ('GET', 'POST'):
         return _price_items(handler, method)
     hit = lookup(method, path, handler.path.partition('?')[2].split('#')[0])
