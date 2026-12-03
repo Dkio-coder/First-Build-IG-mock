@@ -471,11 +471,64 @@ def _email_save(handler):
         norm = _norm_email(email)
         _CLAIMED_EMAILS[norm] = vid
         _VID_EMAIL[vid] = norm
-    return _send_json(handler, {
-        'addresses': [{'type': 'PRIMARY', 'line1': '1 Training Street', 'line2': '', 'town': 'London', 'postCode': 'AB1 2CD', 'country': 'GB'}],
-        'emails': [{'type': 'PRIMARY', 'email': email}],
-        'telephones': [{'type': 'DAY', 'number': '+44 20 0000 0000'}],
-    })
+    with _PERSONAL_LOCK:
+        _PERSONAL.setdefault(vid, {})['email'] = email
+    return _send_json(handler, _current_contact(vid))
+
+# Personal details shown once a visitor is logged in: whatever the sign-up form actually collected for them (name is never shown
+# on Personal details, only address/phone/email are, so only those are kept), so the dashboard reflects their own input rather
+# than always the same canned example. A visitor who never signed up (used a plain login link) still sees the generic example.
+_PERSONAL_LOCK = threading.Lock()
+_PERSONAL = {}                               # visitor id -> {'email','phone','country','address': {'line1','line2','town','postCode'}}
+
+def _capture_signup_details(vid, payload):
+    if vid == 'anon' or not isinstance(payload, dict):
+        return
+    email = str(payload.get('emailAddress') or payload.get('email') or '').strip()
+    phone = str(payload.get('phoneNumber') or '').strip()
+    country = str(payload.get('countryOfResidence') or payload.get('country') or '').strip()
+    addr = payload.get('address') if isinstance(payload.get('address'), dict) else {}
+    if not (email or phone or country or addr):
+        return
+    with _PERSONAL_LOCK:
+        rec = _PERSONAL.setdefault(vid, {})
+        if email: rec['email'] = email
+        if phone: rec['phone'] = phone
+        if country: rec['country'] = country
+        if addr:
+            a = rec.setdefault('address', {})
+            if addr.get('line1'): a['line1'] = str(addr['line1'])[:120]
+            if addr.get('line2'): a['line2'] = str(addr['line2'])[:120]
+            if addr.get('line3'): a['town'] = str(addr['line3'])[:80]
+            if addr.get('postCode'): a['postCode'] = str(addr['postCode'])[:20]
+
+def _current_contact(vid):
+    """this visitor's contact details: the recorded example, with anything they entered at sign-up or via Change email layered on top"""
+    hit = lookup('GET', '/_ext/api.ig.com/usermanagement/contactDetails', '')
+    base = dict(hit[1]) if hit and isinstance(hit[1], dict) else {}
+    base_addr = (base.get('addresses') or [{}])[0]
+    base_email = (base.get('emails') or [{}])[0].get('email', '')
+    base_phone = (base.get('telephones') or [{}])[0].get('number', '')
+    info = _PERSONAL.get(vid) or {}
+    addr = info.get('address') or {}
+    out = dict(base)
+    out['addresses'] = [{
+        'type': 'PRIMARY',
+        'line1': addr.get('line1') or base_addr.get('line1', ''),
+        'line2': addr.get('line2', base_addr.get('line2', '')),
+        'town': addr.get('town') or base_addr.get('town', ''),
+        'postCode': addr.get('postCode') or base_addr.get('postCode', ''),
+        'country': base_addr.get('country', 'GB'),
+    }]
+    out['emails'] = [{'type': 'PRIMARY', 'email': info.get('email') or base_email}]
+    phone = info.get('phone') or base_phone
+    if phone:
+        out['telephones'] = [{'type': 'DAY', 'number': phone}]
+    return out
+
+def _contact_details(handler):
+    vid = getattr(_CTX, 'sid', 'anon')
+    return _send_json(handler, _current_contact(vid))
 
 _PREFS_LOADED = set()
 _PREFS_LOCK = threading.Lock()
@@ -646,6 +699,11 @@ def _signup(handler, method, path):
         j = json.loads(handler.rfile.read(n) or b'{}') if n else {}
     except ValueError:
         j = {}
+    vid = getattr(_CTX, 'sid', 'anon')
+    if vid == 'anon':                           # no visitor cookie yet: this is their first call to the form, so start one now,
+        vid = uuid.uuid4().hex                  # so whatever they enter here can be found again once they reach Personal details
+        handler._signup_sid = vid
+        _CTX.sid = vid
     hit = lookup(method, '/productapplicationsgateway/personal/application' + ('/00000000' if method == 'PUT' else ''), '')       # the recorded reply (its id is a placeholder)
     base = dict(hit[1]) if hit and isinstance(hit[1], dict) else {}
     if method == 'POST':
@@ -655,6 +713,7 @@ def _signup(handler, method, path):
         app_id = m.group(1) or base.get('applicationId') or ''
         if isinstance(j, dict) and j.get('completed') is True:
             welcome.complete(app_id, _public_origin(handler))
+    _capture_signup_details(vid, j)
     return _send_json(handler, dict(base, applicationId=app_id))
 
 def _research(handler, method, path):
@@ -883,10 +942,13 @@ def respond(handler, method):
         return True
     if path == '/findergateway/v2/instruments' and method == 'GET' and _option_chain(handler):
         return True
-    if path == '/productapplicationsgateway/email/check' and method == 'POST':
+    api_path = re.sub(r'^/_ext/[^/]+(/.*)$', r'\1', path)   # MyIG calls these through /_ext/api.ig.com/... (see site/en/myig/api/endpoints)
+    if api_path == '/productapplicationsgateway/email/check' and method == 'POST':
         return _email_check(handler)
-    if path == '/usermanagement/contactDetails/email' and method == 'PUT':
+    if api_path == '/usermanagement/contactDetails/email' and method == 'PUT':
         return _email_save(handler)
+    if api_path == '/usermanagement/contactDetails' and method == 'GET':
+        return _contact_details(handler)
     if path == '/_mirror/prices' and method in ('GET', 'POST'):
         return _price_items(handler, method)
     hit = lookup(method, path, handler.path.partition('?')[2].split('#')[0])

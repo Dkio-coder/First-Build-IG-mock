@@ -132,6 +132,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         if getattr(self,'_wtp_cookie',False): [self.send_header('Set-Cookie',c) for c in mockapi.session_cookies(getattr(self,'_cookie_mode','live'))]
         if getattr(self,'_clear_mode',False): self.send_header('Set-Cookie','mirror_mode=; Path=/; Max-Age=0')
         if getattr(self,'_wtp_cookie',False) and 'mirror_sid=' not in (self.headers.get('Cookie') or ''): self.send_header('Set-Cookie','mirror_sid=%s; Path=/; SameSite=Lax'%__import__('uuid').uuid4().hex)
+        if getattr(self,'_signup_sid',None) and 'mirror_sid=' not in (self.headers.get('Cookie') or ''): self.send_header('Set-Cookie','mirror_sid=%s; Path=/; SameSite=Lax'%self._signup_sid)
         if getattr(self,'_2fa_ok',False): self.send_header('Set-Cookie','mirror_2fa_ok=1; Path=/; SameSite=Lax')
         super().end_headers()
     def do_GET(self):

@@ -258,10 +258,10 @@ def capture(app_id, payload):
     """the form's first step: remember who signed up (name and email only; the password in the payload is never read, and it is encrypted anyway)"""
     if not isinstance(payload, dict):
         return
-    pick = lambda *keys: next((payload[k] for k in keys if payload.get(k)), '')          # the live form sends firstname / lastname / email
+    pick = lambda *keys: next((payload[k] for k in keys if payload.get(k)), '')          # the live form sends firstName / surname / emailAddress
     email = str(pick('email', 'emailAddress')).strip()
-    rec = {'email': email[:254], 'first': _clean_name(pick('firstname', 'forename')), 'last': _clean_name(pick('lastname', 'surname')),
-           'country': str(payload.get('country') or '')[:60], 't': time.time(), 'done': False}
+    rec = {'email': email[:254], 'first': _clean_name(pick('firstname', 'forename', 'firstName')), 'last': _clean_name(pick('lastname', 'surname')),
+           'country': str(payload.get('country') or payload.get('countryOfResidence') or '')[:60], 't': time.time(), 'done': False}
     with _lock:
         _apps[app_id] = rec
         for k in [k for k, v in _apps.items() if time.time() - v['t'] > 86400]:       # forget unfinished sign-ups after a day
