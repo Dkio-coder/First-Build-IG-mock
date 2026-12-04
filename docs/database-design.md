@@ -52,7 +52,7 @@ Put it in `.env` / the host's environment as `DATABASE_URL`. Never commit it.
 Functions: `sentiment(epic)` (long/short now and over 1 hour / 1 day / 7 days / 30 days, replacing `tradesvc.sentiment`), `purge(days)` (housekeeping).
 
 ### Choices worth knowing
-- **Deal ids are per account** (`DIMIRR00001` exists for every visitor), so the keys are `(account_id, deal_id)`, not `deal_id` alone.
+- **Deal ids are per account** (`DIAAAAB00000001` exists for every visitor), so the keys are `(account_id, deal_id)`, not `deal_id` alone.
 - **Open and closed positions share a table** (`closed_at is null` means open), so history is a query, not a copy. A partial close lowers `size` and writes a `closures` row.
 - **The sentiment data needs no extra table:** deals opened from orders and from the ticket both create `positions` rows.
 - **Rules live in the database too:** a guaranteed or trailing stop must have a level, a trailing stop needs both distance and step, an order with an expiry needs a date, and a working order cannot have an end time. A bug in the app cannot store a nonsense row.

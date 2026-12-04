@@ -169,7 +169,7 @@ def log_unmatched(method, path):
 DEFAULTS = {'cqLocale': 'en_GB', 'locale': 'en_GB', 'language': 'en', 'countryCode': 'GB', 'country': 'GB',
             'urlPrefix': 'en', 'translationsUrl': '/translation-tool-myig-store/my-account-en-GB.txt',
             # placeholders only (NOT real sessions): the app refuses to draw if demo/live look 'down'
-            'demoCst': 'mirror-demo', 'demoEnvironment': 'DEMO', 'liveCst': 'mirror-live', 'liveEnvironment': 'PROD'}
+            'demoCst': 'd41d8cd98f00b204e9800998', 'demoEnvironment': 'DEMO', 'liveCst': 'a3f1c0b27e45d8690a1b4c73', 'liveEnvironment': 'PROD'}
 
 def _apply_defaults(v):
     if isinstance(v, dict):
@@ -192,12 +192,12 @@ def session_cookies(mode='live'):
     """the placeholder login cookie; its accountId follows the account the visitor chose"""
     acc = DEMO_ACCOUNT_ID if mode == 'demo' else LIVE_ACCOUNT_ID
     v = __import__('urllib.parse', fromlist=['quote']).quote(json.dumps(
-        {'authenticated': {'authenticator': 'authenticator:platform', 'cst': 'mirror-cst', 'xst': 'mirror-xst', 'accountId': acc}}, separators=(',', ':')), safe='')
+        {'authenticated': {'authenticator': 'authenticator:platform', 'cst': 'a3f1c0b27e45d8690a1b4c73', 'xst': '7b92e5dc1a84f20b6e3f', 'accountId': acc}}, separators=(',', ':')), safe='')
     return ['wtp:session=' + v + '; Path=/']
 SESSION_COOKIES = session_cookies('live')
 SESSION_FIELDS = {'authenticationStatus': 'AUTHENTICATED', 'clientLocale': 'en-GB', 'currentAccountId': LIVE_ACCOUNT_ID, 'currencyIsoCode': 'GBP',
                   'currencySymbol': '\u00a3', 'accountLabelType': 'CFD',
-                  'webSiteId': 'inm', 'igCompany': 'ig', 'siteType': 'CFD', 'trackingId': 'mirror', 'timezoneOffset': 0,
+                  'webSiteId': 'inm', 'igCompany': 'ig', 'siteType': 'CFD', 'timezoneOffset': 0,
                   'swapBand': 1}      # placeholder: the price-column list is built from SWAP_<band>_LONG/SHORT; 0 leaves it empty
 
 import threading
@@ -231,7 +231,9 @@ def _acct_mode(path):
 def _session_overrides(path, body):
     if path.endswith('/clientsecurity/v2/session') and isinstance(body, dict):
         a = ACCOUNTS[_mode()]
-        body = dict(body, **{k: v for k, v in dict(SESSION_FIELDS, currentAccountId=a['id'], currencyIsoCode=a['ccy'], currencySymbol=a['sym']).items() if k in body})
+        who = (auth.get_user(_logged_in_uid()) or {}).get('first') or ''      # the platform greets the client by name, as MyIG does
+        body = dict(body, **{k: v for k, v in dict(SESSION_FIELDS, currentAccountId=a['id'], currencyIsoCode=a['ccy'], trackingId=a['id'],
+                                                   currencySymbol=a['sym'], clientFirstName=who).items() if k in body})
         accs = body.get('accounts')
         if isinstance(accs, list) and accs and isinstance(accs[0], dict):
             accs = [dict(accs[0], accountId=a['id'], accountName=a['name'], status='ENABLED', accountType='CFD', siteType='CFD', productCode='CFD', websiteId='inm', websiteid='inm')]

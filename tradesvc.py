@@ -488,7 +488,7 @@ def open_position(sid, req, details, tz=None):
     _ensure(sid)
     with _lock:
         b = book(sid)
-        p = {'dealId': 'DIMIRR%05d' % (b['seq'] + 1), 'epic': epic, 'name': name, 'direction': direction, 'size': size, 'level': level,
+        p = {'dealId': 'DIAAAAB%08d' % (b['seq'] + 1), 'epic': epic, 'name': name, 'direction': direction, 'size': size, 'level': level,
              'stopLevel': stop, 'limitLevel': limit, 'created': int(time.time() * 1000), 'contractSize': contract, 'quoteCcy': quote_ccy,
              'kind': _kind(epic), 'point': point, 'stopType': stop_type, 'trailDist': trail_dist, 'trailStep': trail_step}
         need = _margin_usd(p)
@@ -609,7 +609,7 @@ def place_order(sid, req, details, tz=None):
                     else 'Insufficient funds: no margin is available for a new order.')
             return ref
         b['seq'] += 1
-        o = {'dealId': 'DOMIRR%05d' % b['seq'], 'epic': epic, 'name': name, 'direction': 'SELL' if str(req.get('direction')).upper() == 'SELL' else 'BUY',
+        o = {'dealId': 'DOAAAAB%08d' % b['seq'], 'epic': epic, 'name': name, 'direction': 'SELL' if str(req.get('direction')).upper() == 'SELL' else 'BUY',
              'size': _level(req.get('size')) or 0, 'level': _level(req.get('level')), 'stopLevel': None,
              'limitLevel': _level(req.get('limitLevel')), 'type': str(req.get('type') or req.get('orderType') or 'LIMIT').upper(), 'created': int(time.time() * 1000),
              'contractSize': contract, 'quoteCcy': quote_ccy, 'kind': _kind(epic), 'ref': ref, 'tif': tif, 'expires': expires}
@@ -760,7 +760,7 @@ def sweep(sid):
                 b['orders'].remove(o)
                 _event(b, 'Delete', o, 'WO')
                 b['seq'] += 1
-                np_ = dict(o, dealId='DIMIRR%05d' % b['seq'], level=o['level'], created=int(time.time() * 1000))
+                np_ = dict(o, dealId='DIAAAAB%08d' % b['seq'], level=o['level'], created=int(time.time() * 1000))
                 _jr(b, 'order_end', order=dict(o), status='FILLED', filled_deal_id=np_['dealId'])
                 b['positions'].append(np_)
                 _log_trade(b, np_)
