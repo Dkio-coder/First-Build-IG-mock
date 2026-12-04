@@ -285,6 +285,15 @@ def _neutralize_country_redirects(path, body):
         return body
     return dict(body, countries=[dict(c, redirect=None) if isinstance(c, dict) else c for c in countries])
 
+def _basic_info(path, body):
+    """MyIG asks this once at start-up and decides from hasActiveDemoAccounts whether this client has a practice account
+    at all: false and its own "create a demo account" panel is what the Demo tab and the dashboard show instead (the real
+    app already has that screen -- see its noDemoAccounts state). The recording came from a client that had one, so
+    without this every account would appear to come with a Demo account already made."""
+    if not path.endswith('/myig/api/client/basic-info') or not isinstance(body, dict):
+        return body
+    return dict(body, hasActiveDemoAccounts=auth.has_demo_account(_logged_in_uid()))
+
 def _account_details(path, body):
     if not path.endswith('/myig/api/client-account/details') or not isinstance(body, dict):
         return body
@@ -293,6 +302,8 @@ def _account_details(path, body):
         return body
     acc = (c.get('accounts') or [{}])[0]
     m = _acct_mode(path); a = ACCOUNTS[m]
+    if m == 'demo' and not auth.has_demo_account(_logged_in_uid()):      # no practice account until one is asked for
+        return dict(body, client=None)
     dash = path.startswith('/_ext/') or '/en/myig/' in getattr(_CTX, 'referer', '')       # MyIG wants the recorded account typing (IGCFD / 'P')
     live = dict(acc, accountId=a['id'], accountName=a['name'], applicationType='P' if dash else 'ig', currencyIsoCode=a['ccy'], currencySymbol=a['sym'],
                 pending=PENDING if m == 'live' else False, disabled=False, preferred=True, siteType='CFD', productCode='IGCFD' if dash else 'CFD', websiteId='inm', managingOffice='UK',
@@ -911,6 +922,19 @@ def _send_json(handler, obj, status=200):
     handler.send_header('Access-Control-Allow-Origin', '*'); handler.send_header('Content-Length', str(len(data))); handler.end_headers(); handler.wfile.write(data)
     return True
 
+def _create_demo(handler, method, path):
+    """MyIG's own "create a demo account" panel (its T&C checkbox and button) posts here -- the same call the real app
+    makes -- and then reloads itself, at which point _basic_info reports the practice account and it appears."""
+    if method != 'POST' or not re.search(r'(?:^|/)productapplicationsgateway/demo/existing/submit/?$', path):
+        return False
+    uid = _logged_in_uid()
+    if uid is None:
+        return _send_json(handler, {'message': 'You need to be logged in to do that.'}, status=401)
+    n = int(handler.headers.get('Content-Length') or 0)
+    if n: handler.rfile.read(n)                      # the body only names the client this already knows
+    auth.create_demo_account(uid)
+    return _send_json(handler, {})
+
 def _epic_of_position(sid, deal_id):
     import tradesvc
     return next((p['epic'] for p in tradesvc.book(tradesvc.key(sid, _mode()))['positions'] if p['dealId'] == deal_id), '')
@@ -933,6 +957,8 @@ def _trade(handler, method, path):
         except ValueError:
             return {}
     if _signup(handler, method, path):
+        return True
+    if _create_demo(handler, method, path):
         return True
     if _research(handler, method, path):
         return True
@@ -1125,7 +1151,7 @@ def respond(handler, method):
     status, body = hit
     n = int(handler.headers.get('Content-Length') or 0)
     if n: handler.rfile.read(n)                      # swallow request body
-    data = json.dumps(_demo_hide(path, _account_details(path, _neutralize_country_redirects(path, _session_overrides(path, _apply_defaults(body)))))).encode()
+    data = json.dumps(_demo_hide(path, _basic_info(path, _account_details(path, _neutralize_country_redirects(path, _session_overrides(path, _apply_defaults(body))))))).encode()
     handler.send_response(status if status != 204 else 200)
     handler.send_header('Content-Type', 'application/json; charset=utf-8')
     handler.send_header('Cache-Control', 'no-store'); handler.send_header('Access-Control-Allow-Origin', '*')

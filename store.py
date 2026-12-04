@@ -304,10 +304,10 @@ def _run(sql, params, timeout=5.0):
 # ----------------------------------------------------------------------------------------------- real accounts (sign-up / log in)
 def _user_row(r):
     return {'id': str(r[0]), 'email': r[1], 'password_hash': r[2], 'first': r[3] or '', 'last': r[4] or '', 'country': r[5] or '',
-            'phone': r[6] or '', 'address': r[7] or {}}
+            'phone': r[6] or '', 'address': r[7] or {}, 'has_demo': r[8] is not None}
 
 
-_USER_COLS = 'id, email, password_hash, first_name, last_name, country, phone, address'
+_USER_COLS = 'id, email, password_hash, first_name, last_name, country, phone, address, demo_created_at'
 
 
 def user_create(email, password_hash, first=None, last=None, country=None):
@@ -359,6 +359,13 @@ def user_update(user_id, email=None, first=None, last=None, country=None, phone=
         return True
     params.append(user_id)
     return _run('update trading.users set %s where id = %%s' % ', '.join(sets), params)
+
+
+def user_create_demo(user_id):
+    """record that this account now has a practice (Demo) account; keeps the first time it was asked for"""
+    if not enabled():
+        return False
+    return _run('update trading.users set demo_created_at = now() where id = %s and demo_created_at is null', (user_id,))
 
 
 def visitor_set_user(sid, user_id):

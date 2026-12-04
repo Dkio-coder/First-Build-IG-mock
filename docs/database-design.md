@@ -45,7 +45,7 @@ Put it in `.env` / the host's environment as `DATABASE_URL`. Never commit it.
 | `deal_reports` | confirmation read back by the ticket (deleted after a day) | `book['reports']` |
 | `events` | stream events the browser polls (needed only with several server copies) | `book['events']` |
 | `preferences` | settings a visitor changed, per mode and group | `PREFS` in `mockapi.py` |
-| `users` | real, login-capable accounts: email (unique), password hash, name, country, phone, address | `auth.py` (replaces the in-memory `_PERSONAL` / `_CLAIMED_EMAILS` mockapi.py used to keep, which a restart wiped) |
+| `users` | real, login-capable accounts: email (unique), password hash, name, country, phone, address, and `demo_created_at` (null until the practice account is asked for) | `auth.py` (replaces the in-memory `_PERSONAL` / `_CLAIMED_EMAILS` mockapi.py used to keep, which a restart wiped) |
 | `email_otps` | the one-time code sent to an account's current email while a new one is pending confirmation | new |
 | `verifications` | which proof documents (`identity`, `address`) an account has submitted | replaces the in-memory `_VERIFIED` mockapi.py used to keep |
 

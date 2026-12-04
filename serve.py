@@ -79,6 +79,12 @@ def _logged_in(handler):
     import auth
     sid=_sid_of(handler)
     return bool(sid and auth.visitor_user_id(sid))
+def _has_demo(handler):
+    """has the logged-in account created its practice (Demo) account yet?  Until it has, there is nothing to open: the
+    Demo platform links go back to MyIG, where its own "create a demo account" panel is."""
+    import auth
+    sid=_sid_of(handler)
+    return bool(sid and auth.has_demo_account(auth.visitor_user_id(sid)))
 from urllib.parse import quote
 def _origin(handler):
     po=(re.split(r'[,\s]+',os.environ.get('PUBLIC_ORIGIN','').strip()) or [''])[0].rstrip('/')        # ONE address (a proxy such as Vercel is what visitors use); if a list is given, the first
@@ -175,6 +181,8 @@ class H(http.server.SimpleHTTPRequestHandler):
             if not _logged_in(self):
                 self.send_response(302); self.send_header('Location','/en/login/?next='+quote(self.path,safe='')); self.end_headers(); return
             _m='demo' if 'mode=demo' in self.path else 'live'
+            if _m=='demo' and not _has_demo(self):
+                self.send_response(302); self.send_header('Location','/en/myig/dashboard/'); self.end_headers(); return
             self._wtp_cookie=True; self._clear_mode=False; self._cookie_mode=_m
             self.send_response(302); self.send_header('Location','/web-platform/'); self.send_header('Set-Cookie','mirror_mode=%s; Path=/; SameSite=Lax'%_m); self.end_headers(); return
         # MyIG's "open the trading platform" link: /validate/api/goto/wtp?accountId=<id>  (the Demo account opens the Demo view, any other id the Live view)
@@ -182,6 +190,8 @@ class H(http.server.SimpleHTTPRequestHandler):
             if not _logged_in(self):
                 self.send_response(302); self.send_header('Location','/en/login/?next='+quote(self.path,safe='')); self.end_headers(); return
             _m='demo' if ('accountId=MIRR0D' in self.path or '/_ext/demo.ig.com/' in path or '/goto/demo-' in path) else 'live'
+            if _m=='demo' and not _has_demo(self):      # no practice account yet -- MyIG is where one is created
+                self.send_response(302); self.send_header('Location','/en/myig/dashboard/'); self.end_headers(); return
             self._wtp_cookie=True; self._clear_mode=False; self._cookie_mode=_m
             self.send_response(302); self.send_header('Location','/web-platform/'); self.send_header('Set-Cookie','mirror_mode=%s; Path=/; SameSite=Lax'%_m); self.end_headers(); return
         # MyIG and the platform are only reached, normally, through the gated redirects above -- but a visitor can still type

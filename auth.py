@@ -88,7 +88,8 @@ def create_user(email, password, first='', last='', country=''):
             if email in _by_email:
                 return None, 'That email address is already registered.'
             uid = secrets.token_hex(16)
-    rec = {'id': uid, 'email': email, 'password_hash': pw_hash, 'first': first, 'last': last, 'country': country, 'phone': '', 'address': {}}
+    rec = {'id': uid, 'email': email, 'password_hash': pw_hash, 'first': first, 'last': last, 'country': country, 'phone': '', 'address': {},
+           'has_demo': False}     # a new account has a Live account only; the practice one is created on request (create_demo_account)
     with _lock:
         _by_email[email] = rec
         _by_id[uid] = rec
@@ -157,6 +158,25 @@ def update_contact(user_id, email=None, first=None, last=None, country=None, pho
         for k, v in (('first', first), ('last', last), ('country', country), ('phone', phone), ('address', address)):
             if v is not None:
                 rec[k] = v
+    return True
+
+
+def has_demo_account(user_id):
+    """has this account asked for its practice (Demo) account yet?  Until it has, it simply does not have one -- MyIG shows
+    its own "create a demo account" panel instead, and the Demo platform cannot be opened."""
+    rec = get_user(user_id)
+    return bool(rec and rec.get('has_demo'))
+
+
+def create_demo_account(user_id):
+    """give this account its practice (Demo) account.  Idempotent: asking twice changes nothing."""
+    rec = get_user(user_id)
+    if not rec:
+        return False
+    if store.enabled() and not store.user_create_demo(user_id):
+        return False
+    with _lock:
+        rec['has_demo'] = True
     return True
 
 

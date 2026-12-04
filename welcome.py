@@ -133,7 +133,7 @@ def render(first, origin, mode='cid'):
     <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0">
      %(steps)s
     </table>
-    <p style="margin:8px 0 18px">Not ready to fund an account yet? You can practise first on the Demo account, which starts with $20,000 of virtual funds.</p>
+    <p style="margin:8px 0 18px">Not ready to fund an account yet? You can create a Demo account in your dashboard and practise first, starting with $20,000 of virtual funds.</p>
     <p style="margin:0 0 4px">See you in the markets,</p>
     <p style="margin:0;font-weight:700">The training team</p>
    </td></tr>
@@ -150,7 +150,8 @@ def render(first, origin, mode='cid'):
             '  1. Log in with the email address you used to sign up: %s\n'
             '  2. Add your documents (proof of identity and proof of address) under Documents in your dashboard: %s\n'
             '  3. Fund your account, and you are ready to trade.\n\n'
-            'Not ready to fund an account yet? You can practise first on the Demo account, which starts with $20,000 of virtual funds.\n\n'
+            'Not ready to fund an account yet? You can create a Demo account in your dashboard and practise first,\n'
+            'starting with $20,000 of virtual funds.\n\n'
             'See you in the markets,\nThe training team\n') % (first, first, login, start)
     return 'Welcome to the IG training demo, %s' % first, html, text, images
 

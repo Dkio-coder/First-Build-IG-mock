@@ -200,8 +200,12 @@ create table if not exists users (
   country       text,
   phone         text,
   address       jsonb,
-  created_at    timestamptz not null default now()
+  created_at    timestamptz not null default now(),
+  -- when this account asked for its practice (Demo) account.  Null means it has none: a new account starts with the Live
+  -- account only, and the Demo one exists from the moment MyIG's own "create demo account" panel is used, not before.
+  demo_created_at timestamptz
 );
+alter table users add column if not exists demo_created_at timestamptz;
 create index if not exists users_email_idx on users (lower(email));
 alter table visitors drop constraint if exists visitors_user_id_fkey;
 alter table visitors add constraint visitors_user_id_fkey foreign key (user_id) references users(id) on delete set null;
