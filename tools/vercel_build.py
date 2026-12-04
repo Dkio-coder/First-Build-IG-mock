@@ -42,10 +42,18 @@ def origin():
     return o
 
 
+# kept in step with serve.py's _rehost, including _ENV_HOSTS and why they have to go
+ENV_HOSTS = (b'https%3A%2F%2Fdemo-deal.ig.com', b'https%3A%2F%2Fweb-deal.ig.com', b'https%3A%2F%2Fnet-deal.ig.com')
+
+
 def rehost(data, o):
     scheme, host = o.split('://', 1)
     name = host.split(':')[0]
-    return data.replace(b'"localhost":', ('"%s":' % name).encode()).replace(b'http%3A%2F%2Flocalhost%3A8080', quote(o, safe='').encode())
+    here = quote(o, safe='').encode()
+    data = data.replace(b'"localhost":', ('"%s":' % name).encode()).replace(b'http%3A%2F%2Flocalhost%3A8080', here)
+    for h in ENV_HOSTS:
+        data = data.replace(h, here)
+    return data
 
 
 def main():

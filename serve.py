@@ -97,13 +97,22 @@ def _is_local(host):
     h=host.split(':')[0].lower()
     return h in ('','localhost','127.0.0.1','[::1]')
 _REHOST=re.compile(r'^/web-platform/(index\.html|assets/(import-map-loader|vendor)-[0-9a-f]+\.js)$')
+# The platform picks which environment it is in by taking the first label of its own hostname, turning 'www' into
+# 'deal', and returning the first availableIgEnvironments entry whose address contains that word -- so on any address
+# starting with www. the word is 'deal', and 'https://demo-deal.ig.com' matches before anything else.  It would then
+# call the real IG host for everything, get HTML back instead of JSON, and fail to start at all.  These three are
+# pointed at the address in use as well, leaving nothing for it to match and its own default (prod) to stand.
+_ENV_HOSTS=(b'https%3A%2F%2Fdemo-deal.ig.com',b'https%3A%2F%2Fweb-deal.ig.com',b'https%3A%2F%2Fnet-deal.ig.com')
 def _rehost(data,p,handler):
     """the platform was patched to know 'localhost' (hostname tables) and to call its API at http://localhost:8080; on any other address those names are swapped for the one in use"""
     if not _REHOST.match(p): return data
     scheme,host=_origin(handler)
     if _is_local(host): return data
     name=host.split(':')[0]
-    return data.replace(b'"localhost":',('"%s":'%name).encode()).replace(b'http%3A%2F%2Flocalhost%3A8080',quote('%s://%s'%(scheme,host),safe='').encode())
+    here=quote('%s://%s'%(scheme,host),safe='').encode()
+    data=data.replace(b'"localhost":',('"%s":'%name).encode()).replace(b'http%3A%2F%2Flocalhost%3A8080',here)
+    for h in _ENV_HOSTS: data=data.replace(h,here)
+    return data
 NO_BADGE=('/onboarding-form','/_ext/','/fe-cob','/roadblocks')      # pages that load inside frames
 class H(http.server.SimpleHTTPRequestHandler):
     def send_head(self):
