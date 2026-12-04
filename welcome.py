@@ -335,6 +335,30 @@ def _finish(app_id, rec, origin):
 
 
 # ----------------------------------------------------------------------------------------------- one-time codes (email changes)
+SUPPORT_INBOX = (os.environ.get('SUPPORT_EMAIL') or 'helpdesk.en@igcom.site').strip()
+
+
+def send_support(from_email, name, message):
+    """pass on what a client wrote in MyIG's help panel.  Sent in the background like the rest: the panel should answer
+    at once whether or not the mail provider is quick, and whether or not one is configured at all."""
+    prov = provider()
+    if not prov:
+        return False
+    who = _clean_name(name) or 'A client'
+    subject = 'Help request from %s' % who
+    text = '%s (%s) wrote:\n\n%s\n' % (who, from_email, message)
+    html = '<p><b>%s</b> (%s) wrote:</p><p style="white-space:pre-wrap">%s</p>' % (escape(who), escape(from_email), escape(message))
+
+    def work():
+        try:
+            (_send_resend if prov == 'resend' else _send_smtp)(SUPPORT_INBOX, subject, html, text, [])
+            _log('passed a help request to %s' % _mask(SUPPORT_INBOX))
+        except Exception as e:
+            _log('could not pass on a help request: %s' % e)
+    threading.Thread(target=work, daemon=True).start()
+    return True
+
+
 def send_code(to, code, purpose='Confirm your new email address'):
     """send a one-time code right away, in the background, using the same provider as the welcome email.
     Returns True once an attempt has been started (a provider is configured); does not wait to find out if it arrived."""

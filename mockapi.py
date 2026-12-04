@@ -553,6 +553,31 @@ def _read_json_body(handler):
     except ValueError:
         return {}
 
+SUPPORT_REPLY = ("Thanks for getting in touch. Your message has been passed to the helpdesk and someone will reply "
+                 "to you by email. This is an internal training demo, so please don't send real account details.")
+
+
+def _support(handler, method):
+    """MyIG's help panel: what a client writes is kept with their account and passed to the helpdesk by email
+    (welcome.send_support).  The panel is the page IG's own chat loader falls back to when its provider cannot be
+    reached -- which here it never can -- see site/_ext/dgs.ig.com/ig-assist/app/error-fallback.html."""
+    uid = _logged_in_uid()
+    if uid is None:
+        return _send_json(handler, {'message': 'You need to be logged in to do that.'}, status=401)
+    import store, welcome
+    if method == 'POST':
+        text = str(_read_json_body(handler).get('message') or '').strip()[:4000]
+        if not text:
+            return _send_json(handler, {'ok': False, 'message': 'Write a message first.'})
+        rec = auth.get_user(uid) or {}
+        store.support_add(uid, 'client', text)
+        sent = welcome.send_support(rec.get('email') or '', (rec.get('first') or '') + ' ' + (rec.get('last') or ''), text)
+        store.support_add(uid, 'support', SUPPORT_REPLY)
+        return _send_json(handler, {'ok': True, 'emailed': bool(sent), 'reply': SUPPORT_REPLY})
+    return _send_json(handler, {'messages': [{'author': a, 'body': b, 'at': t.strftime('%H:%M')}
+                                             for a, b, t in store.support_thread(uid)]})
+
+
 def _encryption_key(handler):
     """The sign-up wizard and the login form both ask for a public key here and, when they get one, send the password
     RSA-encrypted instead of as typed.  Only the real IG holds the matching private key, so an encrypted password is
@@ -1283,6 +1308,8 @@ def respond(handler, method):
         return _email_otp_request(handler)
     if path == '/_mirror/email-otp/confirm' and method == 'POST':
         return _email_otp_confirm(handler)
+    if path == '/_mirror/support' and method in ('GET', 'POST'):
+        return _support(handler, method)
     if path == '/_mirror/prices' and method in ('GET', 'POST'):
         return _price_items(handler, method)
     if needs_auth(path, api_path) and _logged_in_uid() is None:

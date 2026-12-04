@@ -406,6 +406,30 @@ def verify_status(user_id):
     return {r[0] for r in rows}
 
 
+def support_add(user_id, author, body):
+    """keep one message of a client's conversation with support"""
+    if not enabled():
+        return False
+    return _run('insert into trading.support_messages (user_id, author, body) values (%s, %s, %s)', (user_id, author, body))
+
+
+def support_thread(user_id, limit=50):
+    """the conversation so far, oldest first: [(author, body, sent_at)]; empty, harmlessly, if it cannot be read"""
+    if not enabled() or _state['ok'] is False:
+        return []
+    if not _read['lock'].acquire(timeout=5.0):
+        return []
+    try:
+        rows = _reader().execute('select author, body, sent_at from trading.support_messages where user_id = %s '
+                                 'order by id desc limit %s', (user_id, limit)).fetchall()
+    except Exception:
+        _read['conn'] = None
+        return []
+    finally:
+        _read['lock'].release()
+    return [(r[0], r[1], r[2]) for r in reversed(rows)]
+
+
 def email_otp_put(user_id, code_hash, new_email, ttl=600):
     """queue the one-time code just emailed to the account's current address, replacing any earlier pending one"""
     if not enabled():

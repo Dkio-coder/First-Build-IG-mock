@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help</title>
+<!-- Internal training demo.  IG's own chat loader (../auth/intercom_loader.js) opens this page when its chat provider
+     cannot be reached, which in this copy is always: the provider is a third-party service this mirror does not have.
+     So this is the help panel.  What is written here is kept with the account and passed to the helpdesk by email
+     (mockapi._support / welcome.send_support).  The loader closes the panel when it is sent an
+     'error_fallback_closed' message, which is what the close button does. -->
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; background: #fff;
+         font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #11131a; }
+  header { flex: none; display: flex; align-items: center; gap: 10px; padding: 16px 18px;
+           background: #11131a; color: #fff; }
+  header .mark { font-weight: 800; letter-spacing: .5px; color: #e4002b; background: #fff;
+                 border-radius: 4px; padding: 2px 6px; font-size: 13px; }
+  header h1 { font-size: 15px; font-weight: 700; margin: 0; flex: 1; }
+  header button { appearance: none; border: 0; background: transparent; color: #fff; font-size: 22px;
+                  line-height: 1; cursor: pointer; padding: 0 2px; opacity: .85; }
+  header button:hover { opacity: 1; }
+  .intro { flex: none; padding: 12px 18px; background: #f4f6f8; color: #51596b; font-size: 12.5px; }
+  #thread { flex: 1; overflow-y: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 85%; padding: 9px 12px; border-radius: 14px; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.client { align-self: flex-end; background: #0a5ed7; color: #fff; border-bottom-right-radius: 4px; }
+  .msg.support { align-self: flex-start; background: #eef1f5; color: #11131a; border-bottom-left-radius: 4px; }
+  .msg .at { display: block; margin-top: 4px; font-size: 11px; opacity: .65; }
+  .empty { margin: auto; text-align: center; color: #8a92a6; font-size: 13px; padding: 0 20px; }
+  form { flex: none; display: flex; gap: 8px; padding: 12px; border-top: 1px solid #e3e7ee; }
+  textarea { flex: 1; resize: none; height: 64px; padding: 9px 11px; border: 1px solid #ccd3df;
+             border-radius: 10px; font: inherit; }
+  textarea:focus { outline: 2px solid #0a5ed7; outline-offset: -1px; border-color: transparent; }
+  button.send { flex: none; align-self: flex-end; border: 0; border-radius: 10px; background: #0a5ed7; color: #fff;
+                font: 600 14px/1 inherit; padding: 12px 16px; cursor: pointer; }
+  button.send:disabled { background: #9db6dd; cursor: default; }
+  .note { flex: none; padding: 0 18px 12px; font-size: 11.5px; color: #8a92a6; }
+</style>
+</head>
+<body>
+<header>
+  <span class="mark">IG</span>
+  <h1>Help</h1>
+  <button type="button" id="close" aria-label="Close">&times;</button>
+</header>
+<p class="intro">Tell us what has gone wrong and we will pass it to the helpdesk. You will get a reply by email.</p>
+<div id="thread"><p class="empty">No messages yet. Write below to start.</p></div>
+<form id="form">
+  <textarea id="text" placeholder="Describe the problem&hellip;" maxlength="4000" required></textarea>
+  <button type="submit" class="send" id="send">Send</button>
+</form>
+<p class="note">Internal training demo &mdash; please do not send real account details.</p>
+
+<script>
+(function () {
+  'use strict';
+  var thread = document.getElementById('thread'), form = document.getElementById('form');
+  var text = document.getElementById('text'), send = document.getElementById('send');
+
+  document.getElementById('close').addEventListener('click', function () {
+    try { parent.postMessage({ type: 'error_fallback_closed' }, '*'); } catch (e) {}
+  });
+
+  function draw(messages) {
+    thread.innerHTML = '';
+    if (!messages || !messages.length) {
+      var p = document.createElement('p');
+      p.className = 'empty'; p.textContent = 'No messages yet. Write below to start.';
+      thread.appendChild(p); return;
+    }
+    messages.forEach(function (m) {
+      var d = document.createElement('div');
+      d.className = 'msg ' + (m.author === 'client' ? 'client' : 'support');
+      d.textContent = m.body;
+      var at = document.createElement('span');
+      at.className = 'at'; at.textContent = m.at || '';
+      d.appendChild(at); thread.appendChild(d);
+    });
+    thread.scrollTop = thread.scrollHeight;
+  }
+
+  function load() {
+    fetch('/_mirror/support', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : { messages: [] }; })
+      .then(function (d) { draw(d.messages); })
+      .catch(function () {});
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var body = text.value.trim();
+    if (!body) return;
+    send.disabled = true;
+    fetch('/_mirror/support', {
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: body })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      send.disabled = false;
+      if (!d.ok) { alert(d.message || 'Could not send that. Try again.'); return; }
+      text.value = ''; load();
+    }).catch(function () { send.disabled = false; alert('Could not reach the server. Try again.'); });
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

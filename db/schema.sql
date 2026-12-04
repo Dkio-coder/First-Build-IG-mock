@@ -229,6 +229,17 @@ create table if not exists verifications (
   primary key (user_id, kind)
 );
 
+-- What a client wrote to support from MyIG's help panel, and the reply the panel showed back.  Kept so the
+-- conversation is still there on the next visit (and after a redeploy), rather than only for as long as the tab is open.
+create table if not exists support_messages (
+  id        bigserial primary key,
+  user_id   uuid not null references users(id) on delete cascade,
+  author    text not null check (author in ('client', 'support')),
+  body      text not null check (length(body) <= 4000),
+  sent_at   timestamptz not null default now()
+);
+create index if not exists support_messages_user_idx on support_messages (user_id, id);
+
 -- ------------------------------------------------------------------------------------------------ helpers
 create or replace function touch_updated_at() returns trigger language plpgsql set search_path = trading, public as $$
 begin new.updated_at = now(); return new; end $$;
