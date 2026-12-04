@@ -29,7 +29,11 @@
   .msg.support { align-self: flex-start; background: #eef1f5; color: #11131a; border-bottom-left-radius: 4px; }
   .msg .at { display: block; margin-top: 4px; font-size: 11px; opacity: .65; }
   .empty { margin: auto; text-align: center; color: #8a92a6; font-size: 13px; padding: 0 20px; }
-  form { flex: none; display: flex; gap: 8px; padding: 12px; border-top: 1px solid #e3e7ee; }
+  form { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-top: 1px solid #e3e7ee; }
+  .email-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #51596b; }
+  .email-row input { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid #ccd3df; border-radius: 8px; font: inherit; }
+  .email-row input:focus { outline: 2px solid #0a5ed7; outline-offset: -1px; border-color: transparent; }
+  .write-row { display: flex; gap: 8px; }
   textarea { flex: 1; resize: none; height: 64px; padding: 9px 11px; border: 1px solid #ccd3df;
              border-radius: 10px; font: inherit; }
   textarea:focus { outline: 2px solid #0a5ed7; outline-offset: -1px; border-color: transparent; }
@@ -45,11 +49,16 @@
   <h1>Help</h1>
   <button type="button" id="close" aria-label="Close">&times;</button>
 </header>
-<p class="intro">Tell us what has gone wrong and we will pass it to the helpdesk. You will get a reply by email.</p>
+<p class="intro">Tell us what has gone wrong and we will pass it to the helpdesk. The reply comes to the email address below.</p>
 <div id="thread"><p class="empty">No messages yet. Write below to start.</p></div>
 <form id="form">
-  <textarea id="text" placeholder="Describe the problem&hellip;" maxlength="4000" required></textarea>
-  <button type="submit" class="send" id="send">Send</button>
+  <label class="email-row" for="email">Reply to
+    <input type="email" id="email" placeholder="you@example.com" maxlength="254" required>
+  </label>
+  <div class="write-row">
+    <textarea id="text" placeholder="Describe the problem&hellip;" maxlength="4000" required></textarea>
+    <button type="submit" class="send" id="send">Send</button>
+  </div>
 </form>
 <p class="note">Internal training demo &mdash; please do not send real account details.</p>
 
@@ -58,6 +67,7 @@
   'use strict';
   var thread = document.getElementById('thread'), form = document.getElementById('form');
   var text = document.getElementById('text'), send = document.getElementById('send');
+  var email = document.getElementById('email');
 
   document.getElementById('close').addEventListener('click', function () {
     try { parent.postMessage({ type: 'error_fallback_closed' }, '*'); } catch (e) {}
@@ -84,7 +94,7 @@
   function load() {
     fetch('/_mirror/support', { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : { messages: [] }; })
-      .then(function (d) { draw(d.messages); })
+      .then(function (d) { if (d.email && !email.value) email.value = d.email; draw(d.messages); })
       .catch(function () {});
   }
 
@@ -95,7 +105,7 @@
     send.disabled = true;
     fetch('/_mirror/support', {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: body })
+      body: JSON.stringify({ message: body, email: email.value.trim() })
     }).then(function (r) { return r.json(); }).then(function (d) {
       send.disabled = false;
       if (!d.ok) { alert(d.message || 'Could not send that. Try again.'); return; }

@@ -162,7 +162,7 @@ def _build(to, subject, html, text, images):
     m['From'] = os.environ['EMAIL_FROM'].strip()
     m['To'] = to
     m['Subject'] = subject
-    rt = (os.environ.get('EMAIL_REPLY_TO') or '').strip()
+    rt = (reply_to or os.environ.get('EMAIL_REPLY_TO') or '').strip()
     if rt:
         m['Reply-To'] = rt
     m.set_content(text)
@@ -173,8 +173,11 @@ def _build(to, subject, html, text, images):
     return m
 
 
-def _send_smtp(to, subject, html, text, images):
+def _send_smtp(to, subject, html, text, images, reply_to=None):
     m = _build(to, subject, html, text, images)
+    rt = (reply_to or os.environ.get('EMAIL_REPLY_TO') or '').strip()
+    if rt:
+        m['Reply-To'] = rt
     host = os.environ['SMTP_HOST'].strip()
     port = int(os.environ.get('SMTP_PORT') or 587)
     mode = (os.environ.get('SMTP_SECURE') or 'starttls').strip().lower()
@@ -199,10 +202,10 @@ def _send_smtp(to, subject, html, text, images):
             pass
 
 
-def _send_resend(to, subject, html, text, images):
+def _send_resend(to, subject, html, text, images, reply_to=None):
     body = {'from': os.environ['EMAIL_FROM'].strip(), 'to': [to], 'subject': subject, 'html': html, 'text': text,
             'attachments': [{'filename': fname, 'content': base64.b64encode(data).decode(), 'content_type': mime, 'content_id': cid} for cid, fname, mime, data in images]}
-    rt = (os.environ.get('EMAIL_REPLY_TO') or '').strip()
+    rt = (reply_to or os.environ.get('EMAIL_REPLY_TO') or '').strip()
     if rt:
         body['reply_to'] = rt
     url = os.environ.get('RESEND_API_URL') or 'https://api.resend.com/emails'
@@ -345,13 +348,17 @@ def send_support(from_email, name, message):
     if not prov:
         return False
     who = _clean_name(name) or 'A client'
+    reply_to = from_email if EMAIL_RE.match(from_email or '') else ''
     subject = 'Help request from %s' % who
-    text = '%s (%s) wrote:\n\n%s\n' % (who, from_email, message)
-    html = '<p><b>%s</b> (%s) wrote:</p><p style="white-space:pre-wrap">%s</p>' % (escape(who), escape(from_email), escape(message))
+    text = '%s (%s) wrote:\n\n%s\n\nReply to this email to answer them.\n' % (who, from_email, message)
+    html = ('<p><b>%s</b> (%s) wrote:</p><p style="white-space:pre-wrap">%s</p>'
+            '<p style="color:#777;font-size:12px">Reply to this email to answer them.</p>'
+            % (escape(who), escape(from_email), escape(message)))
 
     def work():
         try:
-            (_send_resend if prov == 'resend' else _send_smtp)(SUPPORT_INBOX, subject, html, text, [])
+            # replies go straight back to the address the client gave, which is the whole point of asking for it
+            (_send_resend if prov == 'resend' else _send_smtp)(SUPPORT_INBOX, subject, html, text, [], reply_to=reply_to)
             _log('passed a help request to %s' % _mask(SUPPORT_INBOX))
         except Exception as e:
             _log('could not pass on a help request: %s' % e)

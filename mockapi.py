@@ -553,8 +553,8 @@ def _read_json_body(handler):
     except ValueError:
         return {}
 
-SUPPORT_REPLY = ("Thanks for getting in touch. Your message has been passed to the helpdesk and someone will reply "
-                 "to you by email. This is an internal training demo, so please don't send real account details.")
+SUPPORT_REPLY = ("Thanks for getting in touch. Your message has been passed to the helpdesk and the reply will come to "
+                 "%s. This is an internal training demo, so please don't send real account details.")
 
 
 def _support(handler, method):
@@ -565,16 +565,23 @@ def _support(handler, method):
     if uid is None:
         return _send_json(handler, {'message': 'You need to be logged in to do that.'}, status=401)
     import store, welcome
+    rec = auth.get_user(uid) or {}
     if method == 'POST':
-        text = str(_read_json_body(handler).get('message') or '').strip()[:4000]
+        j = _read_json_body(handler)
+        text = str(j.get('message') or '').strip()[:4000]
+        # the address the client wants the answer sent to: their own by default, but they can give another
+        where = str(j.get('email') or '').strip()[:254] or (rec.get('email') or '')
         if not text:
             return _send_json(handler, {'ok': False, 'message': 'Write a message first.'})
-        rec = auth.get_user(uid) or {}
+        if not auth.EMAIL_RE.match(where):
+            return _send_json(handler, {'ok': False, 'message': 'Enter the email address to reply to.'})
         store.support_add(uid, 'client', text)
-        sent = welcome.send_support(rec.get('email') or '', (rec.get('first') or '') + ' ' + (rec.get('last') or ''), text)
-        store.support_add(uid, 'support', SUPPORT_REPLY)
-        return _send_json(handler, {'ok': True, 'emailed': bool(sent), 'reply': SUPPORT_REPLY})
-    return _send_json(handler, {'messages': [{'author': a, 'body': b, 'at': t.strftime('%H:%M')}
+        sent = welcome.send_support(where, (rec.get('first') or '') + ' ' + (rec.get('last') or ''), text)
+        reply = SUPPORT_REPLY % where
+        store.support_add(uid, 'support', reply)
+        return _send_json(handler, {'ok': True, 'emailed': bool(sent), 'reply': reply})
+    return _send_json(handler, {'email': rec.get('email') or '',
+                                'messages': [{'author': a, 'body': b, 'at': t.strftime('%H:%M')}
                                              for a, b, t in store.support_thread(uid)]})
 
 
