@@ -867,7 +867,7 @@ def _save_contact_from_signup(uid, payload):
     if not isinstance(payload, dict):
         return
     _log_signup_keys(payload)
-    phone = _first(payload, 'phoneNumber', 'phone', 'telephone', 'telephoneNumber', 'mobileNumber', 'mobile').strip()
+    phone = _first(payload, 'phoneNumber', 'phone', 'telephone', 'telephoneNumber', 'mobileNumber', 'mobile', 'number', 'value').strip()
     country = _first(payload, 'countryOfResidence', 'country').strip()
     addr_in = payload.get('address') if isinstance(payload.get('address'), dict) else payload
     addr = dict((auth.get_user(uid) or {}).get('address') or {})
@@ -882,6 +882,19 @@ def _save_contact_from_signup(uid, payload):
     if not (phone or country or addr):
         return
     auth.update_contact(uid, phone=phone or None, country=country or None, address=addr or None)
+
+def _contact_update(handler, method, path):
+    """Saving a new phone number or address from Settings -> Personal details.  The real app PUTs each on its own, and
+    neither was handled here: the call fell through to the generic reply, so the page looked like it had saved while
+    nothing was kept and the next visit showed the old details again.  Changing the email address is deliberately not
+    handled here -- that one needs a code first, and /myigfe/mirror-email-otp.js drives it (see _email_otp_request)."""
+    if method not in ('PUT', 'POST') or not re.search(r'(?:^|/)usermanagement/(?:v2/)?contactDetails/(?:telephone|address)/?$', path):
+        return False
+    uid = _logged_in_uid()
+    if uid is None:
+        return _send_json(handler, {'message': 'You need to be logged in to do that.'}, status=401)
+    _save_contact_from_signup(uid, _read_json_body(handler))     # same tolerant field names as the sign-up form's own pages
+    return _send_json(handler, _current_contact(uid))
 
 def _signup(handler, method, path):
     """the onboarding form's application calls: the first step creates an application and, now that it carries a password
@@ -1007,6 +1020,8 @@ def _trade(handler, method, path):
     if _signup(handler, method, path):
         return True
     if _create_demo(handler, method, path):
+        return True
+    if _contact_update(handler, method, path):
         return True
     if _research(handler, method, path):
         return True
