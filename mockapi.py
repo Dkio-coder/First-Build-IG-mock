@@ -52,10 +52,10 @@ AUTH_REQUIRED_PREFIXES = ('/ws-ma-proxy/', '/myig/api/', '/en/myig/api/', '/find
 # account to be logged in to.  Checked by searching every page and script in site/ -- not just site/en, which is what
 # the first version of this list was checked against, and why /clientsecurity/encryptionkey below was missed:
 #   * customeragreements  - a public legal document, linked from every public page's footer.
-#   * clientsecurity/encryptionkey - the public key the sign-up form and the login form fetch before sending a
-#     password.  Gating it broke sign-up outright: the onboarding wizard fetches it as the first step of "create my
-#     account" and routes to its own "we're having technical issues" page when that call fails (the account was still
-#     created, so the failure looked like it came from somewhere else entirely).
+#   * clientsecurity/encryptionkey - the key the sign-up form and the login form fetch before sending a password (see
+#     _encryption_key).  Gating it broke sign-up outright: the onboarding wizard fetches it as the first step of
+#     "create my account" and routes to its own "we're having technical issues" page when that call fails (the account
+#     was still created, so the failure looked like it came from somewhere else entirely).
 AUTH_PUBLIC_PREFIXES = ('/usermanagement/customeragreements', '/clientsecurity/encryptionkey')
 
 def needs_auth(path, api_path):
@@ -501,6 +501,17 @@ def _read_json_body(handler):
         return j if isinstance(j, dict) else {}
     except ValueError:
         return {}
+
+def _encryption_key(handler):
+    """The sign-up wizard and the login form both ask for a public key here and, when they get one, send the password
+    RSA-encrypted instead of as typed.  Only the real IG holds the matching private key, so an encrypted password is
+    one this mirror can never read: auth.create_user would store a hash of the ciphertext -- and since the padding is
+    random, not even the same password would hash to it again, leaving a new account impossible to log in to.  Both
+    forms already handle "no key available" by sending the password as typed (the wizard says so with
+    passwordEncrypted:false), which is what auth.py needs, so answer with no key rather than the recorded one.
+    It must still be a plain 200: a failure here is what sends the wizard to its "technical issues" page.
+    If a real key is ever served from here again, the password has to be decrypted server-side to match."""
+    return _send_json(handler, None)
 
 def _email_check(handler):
     email = (_read_json_body(handler).get('emailAddress') or '').strip()
@@ -1126,6 +1137,8 @@ def respond(handler, method):
         if _option_chain(handler):
             return True
     api_path = re.sub(r'^/_ext/[^/]+(/.*)$', r'\1', path)   # MyIG calls these through /_ext/api.ig.com/... (see site/en/myig/api/endpoints)
+    if api_path == '/clientsecurity/encryptionkey' and method == 'GET':
+        return _encryption_key(handler)
     if api_path == '/productapplicationsgateway/email/check' and method == 'POST':
         return _email_check(handler)
     if api_path == '/usermanagement/contactDetails' and method == 'GET':
