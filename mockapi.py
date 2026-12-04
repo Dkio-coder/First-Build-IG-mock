@@ -889,9 +889,15 @@ def _save_contact_from_signup(uid, payload):
     if not isinstance(payload, dict):
         return
     _log_signup_keys(payload)
-    phone = _first(payload, 'phoneNumber', 'phone', 'telephone', 'telephoneNumber', 'mobileNumber', 'mobile', 'number', 'value').strip()
+    def one(v):      # Settings sends these as lists, the way the page reads them back: {"addresses": [...]} / {"telephones": [...]}
+        if isinstance(v, list):
+            return next((x for x in v if isinstance(x, dict) and str(x.get('type', '')).upper() in ('PRIMARY', 'DAY')),
+                        next((x for x in v if isinstance(x, dict)), {}))
+        return v if isinstance(v, dict) else {}
+    phone = (_first(payload, 'phoneNumber', 'phone', 'telephone', 'telephoneNumber', 'mobileNumber', 'mobile', 'number', 'value')
+             or _first(one(payload.get('telephones')), 'number', 'telephoneNumber', 'value')).strip()
     country = _first(payload, 'countryOfResidence', 'country').strip()
-    addr_in = payload.get('address') if isinstance(payload.get('address'), dict) else payload
+    addr_in = one(payload.get('address') or payload.get('addresses')) or payload
     addr = dict((auth.get_user(uid) or {}).get('address') or {})
     line1 = _first(addr_in, 'line1', 'addressLine1', 'address1')
     line2 = _first(addr_in, 'line2', 'addressLine2', 'address2')

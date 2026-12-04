@@ -88,7 +88,8 @@
   // the practice account is not funded by the visitor: its button tops the virtual balance back up to what one
   // starts with, so there is no amount to enter and no choice to make (see mockapi's DEMO_BALANCE)
   if (DEMO) {
-    $('amount').closest('.row').style.display = 'none';
+    document.querySelector('.methods').style.display = 'none';     // no card or crypto: there is nothing real to pay with
+    $('amount').closest('.row').style.display = 'none';            // and no amount to pick -- it is a top-up to a fixed figure
     $('btn-deposit').textContent = 'Add virtual funds';
     showPanel('panel-crypto');
   }

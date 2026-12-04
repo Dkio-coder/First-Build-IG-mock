@@ -84,7 +84,7 @@
     if (this._status.indexOf('CONNECTED') === 0) this._poll();
     if (ACCT_RE.test(String(sub._items[0] || ''))) { var me = this; if (!me._accSoon) me._accSoon = setTimeout(function () { me._accSoon = null; me._accounts(); }, 80); }
   };
-  var ACCT_RE = /^(ACCOUNT|AC)(:|$)|^V2-AD-.*MIRR0[DR]|MIRR0[DR]$/;      // account-figure subscriptions (platform: ACCOUNT, MyIG: V2-AD-...|ACC.MIRR0x)
+  var ACCT_RE = /^(ACCOUNT|AC)(:|$)|^V2-AD-.*(ZL4K29|ZD8M57)|(ZL4K29|ZD8M57)$/;      // account-figure subscriptions (platform: ACCOUNT, MyIG: V2-AD-...|ACC.<account id>)
   var OPS_RE = /^V2-M-MESSAGE_EVENT_HANDLER\|[A-Z0-9]+-OP-JSON/;          // open-position messages
   Client.prototype._accounts = function () {                              // one request for every account subscription
     var me = this, subs = this._subs.filter(function (s) { return s._active && ACCT_RE.test(String(s._items[0] || '')); });
