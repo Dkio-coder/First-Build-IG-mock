@@ -168,4 +168,15 @@
   Object.keys(statics).forEach(function (k) { Client[k] = statics[k]; });
   global.__mirrorLS = { LightstreamerClient: Client, Subscription: Subscription };     // MyIG's vendors.js picks its streaming classes from here (patch_local_env.py)
   global.Lightstreamer = tolerant({ LightstreamerClient: Client, Subscription: Subscription, ConsoleLoggerProvider: function () {}, ConsoleAppender: function () {}, SimpleLoggerProvider: function () {}, ItemUpdate: ItemUpdate });
+
+  // Temporary: report once what this page actually subscribed to, so the server can see which item names and fields
+  // are wanted (the chart's deal prices depend on getting the ones it asks for).  Names only, no prices.
+  try {
+    setTimeout(function () {
+      var seen = (global.__lsItems || []).slice(0, 60);
+      if (!seen.length || !global.fetch) return;
+      global.fetch('/_mirror/debug/subs', { method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: seen }) }).catch(function () {});
+    }, 12000);
+  } catch (e) {}
 })(typeof window !== 'undefined' ? window : this);

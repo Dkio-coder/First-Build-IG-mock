@@ -1315,6 +1315,14 @@ def respond(handler, method):
         return _email_otp_request(handler)
     if path == '/_mirror/email-otp/confirm' and method == 'POST':
         return _email_otp_confirm(handler)
+    if path == '/_mirror/debug/subs' and method == 'POST':      # temporary: what the platform actually subscribes to
+        try:
+            for line in (_read_json_body(handler).get('items') or [])[:60]:
+                _debug_log('SUB %s' % str(line)[:220])
+        except Exception:
+            pass
+        handler.send_response(204); handler.send_header('Cache-Control', 'no-store'); handler.end_headers()
+        return True
     if path == '/_mirror/support' and method in ('GET', 'POST'):
         return _support(handler, method)
     if path == '/_mirror/prices' and method in ('GET', 'POST'):
