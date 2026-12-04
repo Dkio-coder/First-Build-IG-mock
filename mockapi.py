@@ -236,7 +236,10 @@ def _session_overrides(path, body):
                                                    currencySymbol=a['sym'], clientFirstName=who).items() if k in body})
         accs = body.get('accounts')
         if isinstance(accs, list) and accs and isinstance(accs[0], dict):
-            accs = [dict(accs[0], accountId=a['id'], accountName=a['name'], status='ENABLED', accountType='CFD', siteType='CFD', productCode='CFD', websiteId='inm', websiteid='inm')]
+            # productCode is what the platform's account menu filters on (its account model reads `type` from it, and the
+            # menu only lists IG's own product codes -- IGCFD, IGFSB, ...).  'CFD' is not one of them, so every account
+            # was filtered out and the menu opened empty.
+            accs = [dict(accs[0], accountId=a['id'], accountName=a['name'], status='ENABLED', accountType='CFD', siteType='CFD', productCode='IGCFD', websiteId='inm', websiteid='inm')]
             body['accounts'] = accs
     return body
 
@@ -306,7 +309,7 @@ def _platform_accounts(path, body):
         return body
     a = ACCOUNTS[_mode()]
     acc = body[0] if isinstance(body[0], dict) else {}
-    return [dict(acc, accountId=a['id'], accountName=a['name'], currencyIsoCode=a['ccy'], productCode='CFD',
+    return [dict(acc, accountId=a['id'], accountName=a['name'], currencyIsoCode=a['ccy'], productCode='IGCFD',
                  pending=PENDING if _mode() == 'live' else False)]
 
 def _add_spot_gold(path, body):
@@ -327,7 +330,9 @@ def _add_spot_gold(path, body):
     gold.update(epic=GOLD_EPIC, id='C1425146176', name=GOLD_NAME, underlyingId='M9598M9780', underlyingName='Gold')
     gold['instrumentData'].update(epic=GOLD_EPIC, marketName=GOLD_NAME, newsCode='GOLD')
     gold['marketSnapshotData'] = dict(gold['marketSnapshotData'], midFormatted='', decimalPlacesFactor=2)
-    return dict(body, results=dict(body['results'], instruments=ins + [gold]))
+    # and drop the weekend-only gold beside it: it is shut every weekday, which just reads as gold being closed
+    kept = [i for i in ins if not (isinstance(i, dict) and i.get('epic') == WEEKEND_GOLD_EPIC)]
+    return dict(body, results=dict(body['results'], instruments=kept + [gold]))
 
 def _basic_info(path, body):
     """MyIG asks this once at start-up and decides from hasActiveDemoAccounts whether this client has a practice account
@@ -350,7 +355,7 @@ def _account_details(path, body):
         return dict(body, client=None)
     dash = path.startswith('/_ext/') or '/en/myig/' in getattr(_CTX, 'referer', '')       # MyIG wants the recorded account typing (IGCFD / 'P')
     live = dict(acc, accountId=a['id'], accountName=a['name'], applicationType='P' if dash else 'ig', currencyIsoCode=a['ccy'], currencySymbol=a['sym'],
-                pending=PENDING if m == 'live' else False, disabled=False, preferred=True, siteType='CFD', productCode='IGCFD' if dash else 'CFD', websiteId='inm', managingOffice='UK',
+                pending=PENDING if m == 'live' else False, disabled=False, preferred=True, siteType='CFD', productCode='IGCFD', websiteId='inm', managingOffice='UK',
                 dealingPlatforms=['WTP'] if dash else ['nwtp'], functionalities=_account_funcs(m))
     rec = auth.get_user(_logged_in_uid())
     c = dict(c, accounts=[live], functionalities=MAIN_NAV, liveClient=(m == 'live'), totalBalance=_funds(m), totalPnL=0, defaultAccountCurrencySymbol=a['sym'], locale='en_GB',
@@ -429,6 +434,7 @@ HIDDEN_WATCHLISTS = {'IPOs'}          # names of watchlists dropped from the lef
 
 # MyIG dashboard 'Live prices': one major market from each category that has a live price feed (pricesvc.py)
 GOLD_EPIC, GOLD_NAME = 'CS.D.CFDGOLD.BMU.IP', 'Spot Gold ($1)'
+WEEKEND_GOLD_EPIC = 'IX.D.SUNGOLD.BMU.IP'      # IG's weekend-only gold: real, but shut Mon-Fri, so it only confuses here
 DASH_MARKETS = [('CS.D.EURUSD.MINI.IP', 'EUR/USD Mini', 'CURRENCIES', 5), ('CS.D.BITCOIN.CFBMU.IP', 'Bitcoin ($0.1)', 'CRYPTOCURRENCY', 1),
                 (GOLD_EPIC, GOLD_NAME, 'COMMODITIES', 2), ('UA.D.AAPL.CASH.IP', 'Apple Inc (24 Hours)', 'SHARES', 2),
                 ('UC.D.QQQ.CASH.IP', 'Invesco QQQ Trust Series 1 (24 Hours)', 'SHARES', 2)]
