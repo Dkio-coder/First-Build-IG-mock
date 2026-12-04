@@ -134,6 +134,17 @@ class H(http.server.SimpleHTTPRequestHandler):
     def _static_exists(self,path):
         fs=self.translate_path(path)
         return os.path.isfile(fs) or os.path.isfile(os.path.join(fs,'index.html'))
+    def send_response(self,code,*a,**k):
+        # temporary: the platform's own error card says nothing about what failed.  Trace what it asked for and what it
+        # got (paths and statuses only), so a live failure can be read back instead of guessed at.
+        try:
+            _p=self.path.split('?')[0]
+            _asset=_p.endswith(('.js','.css','.png','.jpg','.svg','.woff','.woff2','.ico','.gif','.map'))
+            _ref=self.headers.get('Referer') or ''
+            if ('/web-platform/' in _ref or '/onboarding-form' in _ref+_p) and '/debug/' not in _p and (code>=300 or not _asset):
+                mockapi._debug_log('%s %s -> %s'%(self.command,_p,code))
+        except Exception: pass
+        return super().send_response(code,*a,**k)
     def do_OPTIONS(self):
         if not mockapi.respond(self,'OPTIONS'): self.send_error(404)
     def do_POST(self):

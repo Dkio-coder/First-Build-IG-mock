@@ -293,6 +293,18 @@ def _neutralize_country_redirects(path, body):
         return body
     return dict(body, countries=[dict(c, redirect=None) if isinstance(c, dict) else c for c in countries])
 
+def _platform_accounts(path, body):
+    """The platform asks for its own copy of the account list here and matches each one against the session's accounts
+    by accountId (its enrichAccounts step).  The recording is a scrubbed stub -- every field blank and pending true --
+    so nothing ever matched the account the visitor actually opened, and it was left looking pending.  Fill it in with
+    that account, the same values the session and MyIG already report."""
+    if not path.endswith('/wtp-gateway/client-accounts/accounts') or not isinstance(body, list) or not body:
+        return body
+    a = ACCOUNTS[_mode()]
+    acc = body[0] if isinstance(body[0], dict) else {}
+    return [dict(acc, accountId=a['id'], accountName=a['name'], currencyIsoCode=a['ccy'], productCode='CFD',
+                 pending=PENDING if _mode() == 'live' else False)]
+
 def _basic_info(path, body):
     """MyIG asks this once at start-up and decides from hasActiveDemoAccounts whether this client has a practice account
     at all: false and its own "create a demo account" panel is what the Demo tab and the dashboard show instead (the real
@@ -830,6 +842,17 @@ def _log_signup_keys(payload, tag=''):
     except OSError:
         pass
 
+def _debug_log(line):
+    """diagnostic only: a short rolling trace of what the trading platform asked this mirror for and what it got, so the
+    one call its own error page is hiding can be read back instead of guessed at.  Paths and statuses only."""
+    try:
+        path = os.path.join(HERE, 'mock', '_debug_platform.log')
+        lines = open(path).read().splitlines() if os.path.exists(path) else []
+        lines.append('%s %s' % (time.strftime('%H:%M:%S'), line))
+        open(path, 'w').write('\n'.join(lines[-400:]) + '\n')
+    except OSError:
+        pass
+
 def _first(payload, *keys):
     for k in keys:
         v = payload.get(k)
@@ -865,8 +888,11 @@ def _signup(handler, method, path):
     too, a real account (_maybe_create_account) -- that account's own id doubles as the application id, so later steps
     (phone, address) can find their way back to it without the visitor needing to be signed in partway through filling
     out a form. The last step ('completed': true) triggers the welcome email (welcome.py). Everything else about the
-    replies stays as recorded."""
-    m = re.search(r'(?:^|/)productapplicationsgateway/personal/application(?:/([^/?]+))?/?$', path)
+    replies stays as recorded.
+    The later pages (phone, address) do not all come back to personal/application: the wizard has a second call for
+    them, personal/update/<id>, and anything it sent there used to be dropped on the floor -- which is why what a
+    visitor typed never reached Personal details, which then fell back to the recorded example."""
+    m = re.search(r'(?:^|/)productapplicationsgateway/personal/(?:application|update)(?:/([^/?]+))?/?$', path)
     if not m or method not in ('POST', 'PUT'):
         return False
     import uuid, welcome
@@ -880,13 +906,16 @@ def _signup(handler, method, path):
         handler._signup_sid = _CTX.sid = uuid.uuid4().hex
     hit = lookup(method, '/productapplicationsgateway/personal/application' + ('/00000000' if method == 'PUT' else ''), '')       # the recorded reply (its id is a placeholder)
     base = dict(hit[1]) if hit and isinstance(hit[1], dict) else {}
-    if method == 'POST':
+    if method == 'POST' and '/personal/application' in path:        # only the first step creates the account
         uid = _maybe_create_account(j)
         app_id = uid or uuid.uuid4().hex[:16].upper()      # the account's own id once one exists; a throwaway one if not (bad input, or already registered)
         welcome.capture(app_id, j)
     else:
         app_id = m.group(1) or base.get('applicationId') or ''
         uid = app_id if auth.get_user(app_id) else None
+        if uid is None:         # personal/update is keyed by the client, not the application: fall back to the address it carries
+            by_email = auth.find_by_email(str(j.get('emailAddress') or j.get('email') or '')) if isinstance(j, dict) else None
+            uid = (by_email or {}).get('id')
         if isinstance(j, dict) and j.get('completed') is True:
             welcome.complete(app_id, _public_origin(handler))
     if uid:
@@ -1109,6 +1138,18 @@ def respond(handler, method):
     _CTX.tz = __import__('urllib.parse', fromlist=['unquote']).unquote(_tm.group(1)) if _tm else None
     _CTX.referer = handler.headers.get('Referer') or ''
     _CTX.origin = _public_origin(handler)
+    if path == '/_mirror/debug/platform-log' and method == 'GET':        # temporary: what the platform asked for, and what it got
+        if _logged_in_uid() is None:
+            return _send_json(handler, {'message': 'You need to be logged in to do that.'}, status=401)
+        text = ''
+        for name in ('_debug_platform.log', 'signup_payload_keys.log'):
+            try:
+                text += '===== %s =====\n%s\n' % (name, open(os.path.join(HERE, 'mock', name)).read())
+            except OSError:
+                text += '===== %s =====\n(empty)\n' % name
+        handler.send_response(200); handler.send_header('Content-Type', 'text/plain; charset=utf-8'); handler.end_headers()
+        handler.wfile.write(text.encode())
+        return True
     if method == 'OPTIONS':
         handler.send_response(204)
         handler.send_header('Access-Control-Allow-Origin', '*'); handler.send_header('Access-Control-Allow-Headers', '*')
@@ -1170,9 +1211,11 @@ def respond(handler, method):
         log_unmatched(method, path)
         hit = (200, {})
     status, body = hit
+    if '/web-platform/' in getattr(_CTX, 'referer', '') and body in ({}, [], None):
+        _debug_log('empty %s %s -> %s {}' % (method, path, status))
     n = int(handler.headers.get('Content-Length') or 0)
     if n: handler.rfile.read(n)                      # swallow request body
-    data = json.dumps(_demo_hide(path, _basic_info(path, _account_details(path, _neutralize_country_redirects(path, _session_overrides(path, _apply_defaults(body))))))).encode()
+    data = json.dumps(_demo_hide(path, _platform_accounts(path, _basic_info(path, _account_details(path, _neutralize_country_redirects(path, _session_overrides(path, _apply_defaults(body)))))))).encode()
     handler.send_response(status if status != 204 else 200)
     handler.send_header('Content-Type', 'application/json; charset=utf-8')
     handler.send_header('Cache-Control', 'no-store'); handler.send_header('Access-Control-Allow-Origin', '*')
