@@ -853,6 +853,26 @@ def _debug_log(line):
     except OSError:
         pass
 
+def _telemetry_note(raw):
+    """temporary: pull just the error text out of what the platform reports about itself (exceptions, and logs it
+    marked as errors), for the trace.  Messages only -- no payloads, no stack frames beyond the first file."""
+    try:
+        d = json.loads(raw or b'{}')
+        if not isinstance(d, dict):
+            return
+        for e in (d.get('exceptions') or [])[:4]:
+            where = ''
+            frames = ((e.get('stacktrace') or {}).get('frames') or [])
+            if frames:
+                f = frames[0]
+                where = ' @ %s:%s' % (str(f.get('filename', ''))[-60:], f.get('lineno', ''))
+            _debug_log('ERROR %s: %s%s' % (str(e.get('type', ''))[:40], str(e.get('value', ''))[:200], where))
+        for l in (d.get('logs') or [])[:4]:
+            if str(l.get('level', '')).lower() in ('error', 'warn'):
+                _debug_log('LOG %s: %s' % (l.get('level'), str(l.get('message', ''))[:200]))
+    except Exception:
+        pass
+
 def _first(payload, *keys):
     for k in keys:
         v = payload.get(k)
@@ -1190,9 +1210,10 @@ def respond(handler, method):
         return True
     if method == 'GET' and re.match(r'^/usermanagement/feed/[^/]+/?$', path):
         return _feed(handler)
-    if path.startswith('/_mirror/telemetry'):                # telemetry sink: accept and discard
+    if path.startswith('/_mirror/telemetry'):                # telemetry sink (Grafana Faro, see site/web-platform/index.html)
         n = int(handler.headers.get('Content-Length') or 0)
-        if n: handler.rfile.read(n)
+        raw = handler.rfile.read(n) if n else b''
+        _telemetry_note(raw)            # temporary: the platform reports its own errors here, and they are the only account of what it failed on
         handler.send_response(204); handler.send_header('Cache-Control', 'no-store'); handler.end_headers()
         return True
     if path == '/findergateway/v2/instruments' and method == 'GET':
