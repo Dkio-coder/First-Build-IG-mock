@@ -254,10 +254,11 @@ ACCOUNT_FUNCS = [{'key': k, 'active': True, 'config': c} for k, c in (
     ('account-overview', {}), ('corporate-actions', {'tabActive': True, 'tabUpcoming': True, 'tabExpired': True}), ('verify-documents', {}), ('history', {}),
     ('statements', {'JTM': False}), ('payments-card-list', _RB), ('payments-cash-in-transit', _RB), ('payments-currency-conversion', _RB),
     ('payments-deposit', _RB), ('payments-verification', _RB), ('payments-withdraw', _RB))]
-# the Demo account page has no withdrawals, cards, currency conversion, proof of payment, deposits, verification or corporate actions
-# (nothing to withdraw, convert, hold, fund or verify on a practice account -- and so no "Payments" group either, once none of its items are left)
+# the Demo account page has no withdrawals, cards, currency conversion, proof of payment, verification or corporate
+# actions (nothing to withdraw, convert, hold or verify on a practice account).  Deposits it does keep: that is its
+# "Add virtual funds" button, and without the functionality behind it the button renders but does nothing at all.
 DEMO_HIDDEN = {'payments-withdraw', 'payments-card-list', 'payments-currency-conversion', 'payments-cash-in-transit', 'corporate-actions',
-               'payments-deposit', 'payments-verification'}
+               'payments-verification'}
 ACCOUNT_FUNCS_DEMO = [f for f in ACCOUNT_FUNCS if f['key'] not in DEMO_HIDDEN]
 
 _OWN_PAGES = {'payments-withdraw': '/_ext/mirror.local/withdraw/index.html', 'verify-documents': '/_ext/mirror.local/documents/index.html',
@@ -269,7 +270,8 @@ def _account_funcs(mode):
     page for are pointed at it instead, loaded in the iframe the real screen uses -- everything else is the recorded functionality list as-is"""
     funcs = ACCOUNT_FUNCS_DEMO if mode == 'demo' else ACCOUNT_FUNCS
     origin = getattr(_CTX, 'origin', '') or ''
-    return [dict(f, config={'destination': {'iframeUrl': origin + _OWN_PAGES[f['key']]}}) if f['key'] in _OWN_PAGES else f for f in funcs]
+    tail = '?mode=demo' if mode == 'demo' else ''        # the pages we built serve both accounts; this is which one is being funded
+    return [dict(f, config={'destination': {'iframeUrl': origin + _OWN_PAGES[f['key']] + tail}}) if f['key'] in _OWN_PAGES else f for f in funcs]
 
 def _funds(mode):
     """the funds of the visitor's account of this type, from the trading engine"""
@@ -1079,11 +1081,13 @@ def _trade(handler, method, path):
             handler._2fa_ok = True
         return _send_json(handler, {'ok': ok, 'message': message})
     if path == '/_mirror/deposit' and method == 'POST':                 # adding virtual funds is never gated by 2FA (only withdrawing is)
+        _b = body()                 # reads the request once: body() takes it off the socket, so a second call would hang
         try:
-            amount = round(float(body().get('amount')), 2)
+            amount = round(float(_b.get('amount')), 2)
         except (TypeError, ValueError):
             return _send_json(handler, {'ok': False, 'message': 'Enter an amount to deposit.'})
-        done, info = tradesvc.deposit(tradesvc.key(vid, 'live'), amount)
+        _m = 'demo' if str(_b.get('mode') or '') == 'demo' else 'live'     # the Demo account's virtual funds, or the Live account's
+        done, info = tradesvc.deposit(tradesvc.key(vid, _m), amount)
         return _send_json(handler, {'ok': done, 'message': None if done else info, 'funds': info if done else None})
     if path == '/_mirror/withdraw/request' and method == 'POST':        # an amount to withdraw: moved at once if 2FA is off, else held for the code
         import twofactor

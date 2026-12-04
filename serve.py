@@ -150,7 +150,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             _p=self.path.split('?')[0]
             _asset=_p.endswith(('.js','.css','.png','.jpg','.svg','.woff','.woff2','.ico','.gif','.map'))
             _ref=self.headers.get('Referer') or ''
-            if ('/web-platform/' in _ref or '/onboarding-form' in _ref+_p) and '/debug/' not in _p and (code>=300 or not _asset):
+            if ('/web-platform/' in _ref or '/onboarding-form' in _ref+_p or '/en/myig/' in _ref) and '/debug/' not in _p and (code>=300 or not _asset):
                 mockapi._debug_log('%s %s -> %s'%(self.command,_p,code))
         except Exception: pass
         return super().send_response(code,*a,**k)

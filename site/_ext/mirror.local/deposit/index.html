@@ -64,6 +64,9 @@
 </div>
 
 <script>
+  // the same page funds either account; the account's own payments screen says which (mockapi._account_funcs)
+  var DEMO = /(?:^|[?&])mode=demo(?:&|$)/.test(location.search);
+
 (function () {
   'use strict';
   function $(id) { return document.getElementById(id); }
@@ -78,7 +81,7 @@
 
   function refreshFunds() {
     fetch('/_mirror/account', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
-      var live = d.live || {}; $('funds').textContent = money(live.funds);
+      var acct = DEMO ? d : (d.live || {}); $('funds').textContent = money(acct.funds);
     }).catch(function () {});
   }
 
@@ -87,7 +90,7 @@
     $('msg').className = ''; $('msg').textContent = '';
     if (!amount || amount <= 0) { msg('Enter an amount to deposit.', false); return; }
     fetch('/_mirror/deposit', {
-      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amount: amount })
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amount: amount, mode: DEMO ? 'demo' : 'live' })
     }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d.ok) { msg(d.message || 'Could not deposit.', false); return; }
       msg('Deposited ' + money(amount) + '. Funds: ' + money(d.funds) + '.', true);
