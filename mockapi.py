@@ -131,7 +131,13 @@ def lookup(method, path, query=''):
     r = _routes()
     if path.startswith('/_ext/'):
         host, _, rest = path[len('/_ext/'):].partition('/')
-        cands = [(host, '/' + rest)]
+        rest = '/' + rest
+        # The platform's own production config (site/web-platform's config:environment, igApiBaseUrls) routes every one
+        # of its API calls through a gateway host like /_ext/api.ig.com/... or /_ext/demo-api.ig.com/... -- hosts that
+        # most of the recording was never captured under (mostly deal.ig.com / www.ig.com: see mock/routes.json). Without
+        # this fallback, a lookup under the exact gateway host alone would miss almost every one of those recordings, and
+        # every call the platform makes this way would silently get the empty generic fallback instead of its real shape.
+        cands = [(host, rest)] + [(h, rest) for h in ROOT_HOSTS if h != host]
     else:
         cands = [(h, path) for h in ROOT_HOSTS]
     for host, p in cands:
@@ -738,48 +744,73 @@ def _login(handler):
     handler.send_response(302); handler.send_header('Location', '/en/myig/dashboard/'); handler.end_headers()
     return True
 
-def _maybe_create_account(vid, handler, payload):
+def _maybe_create_account(payload):
     """the form's first step carries name, email, and password together: enough to create a real, login-capable account
     (table trading.users via auth.py) right away, rather than only remembering it for the welcome email as before.
-    -> the sid to keep using: the account's own fixed one, once it exists; otherwise whatever was passed in unchanged."""
+    Deliberately does NOT sign the visitor in (no link_visitor / mirror_sid change): completing sign-up should still
+    require an actual log in afterwards, the same as a returning visitor, not a silent free pass into the account.
+    -> the new account's id, or None (invalid input, or that email is already registered)."""
     if not isinstance(payload, dict):
-        return vid
+        return None
     email = str(payload.get('emailAddress') or payload.get('email') or '').strip()
     password = str(payload.get('password') or '')
     if not email or not password:
-        return vid
+        return None
     uid, _err = auth.create_user(email, password,
                                   first=str(payload.get('firstName') or payload.get('firstname') or payload.get('forename') or '').strip(),
                                   last=str(payload.get('lastName') or payload.get('surname') or '').strip(),
                                   country=str(payload.get('countryOfResidence') or payload.get('country') or '').strip())
-    if uid is None:                             # already registered (or invalid input): leave the visitor signed out of it
-        return vid
-    real_sid = auth.sid_for_user(uid)
-    auth.link_visitor(real_sid, uid)            # sign-up logs straight in, the same as a successful login would
-    handler._force_sid = real_sid
-    _CTX.sid = real_sid
-    return real_sid
+    return uid
+
+def _log_signup_keys(payload):
+    """diagnostic only: the onboarding form's actual field is served by an uncaptured remote component (igcomponents.esm.js),
+    so its real field names were guessed at: record just the KEYS seen (never values) the first time each distinct set
+    shows up, so a mismatched guess can be found and fixed instead of silently dropping what a visitor entered."""
+    try:
+        line = ','.join(sorted(payload.keys())) + '\n'
+        path = os.path.join(HERE, 'mock', 'signup_payload_keys.log')
+        seen = open(path).read() if os.path.exists(path) else ''
+        if line not in seen:
+            open(path, 'a').write(line)
+    except OSError:
+        pass
+
+def _first(payload, *keys):
+    for k in keys:
+        v = payload.get(k)
+        if v not in (None, ''):
+            return str(v)
+    return ''
 
 def _save_contact_from_signup(uid, payload):
-    """later steps add phone / country / address to the same application; merge them into the account, not replace it"""
+    """later steps add phone / country / address to the same application; merge them into the account, not replace it.
+    Accepts both a nested 'address' object and the flat addressLine1/2/3 + postCode style (seen in the form's own
+    labels, forms.addressLine1 etc.) since the real field names come from an uncaptured remote form component."""
     if not isinstance(payload, dict):
         return
-    phone = str(payload.get('phoneNumber') or '').strip()
-    country = str(payload.get('countryOfResidence') or payload.get('country') or '').strip()
-    addr_in = payload.get('address') if isinstance(payload.get('address'), dict) else {}
+    _log_signup_keys(payload)
+    phone = _first(payload, 'phoneNumber', 'phone', 'telephone', 'telephoneNumber', 'mobileNumber', 'mobile').strip()
+    country = _first(payload, 'countryOfResidence', 'country').strip()
+    addr_in = payload.get('address') if isinstance(payload.get('address'), dict) else payload
     addr = dict((auth.get_user(uid) or {}).get('address') or {})
-    if addr_in.get('line1'): addr['line1'] = str(addr_in['line1'])[:120]
-    if addr_in.get('line2'): addr['line2'] = str(addr_in['line2'])[:120]
-    if addr_in.get('line3'): addr['town'] = str(addr_in['line3'])[:80]
-    if addr_in.get('postCode'): addr['postCode'] = str(addr_in['postCode'])[:20]
+    line1 = _first(addr_in, 'line1', 'addressLine1', 'address1')
+    line2 = _first(addr_in, 'line2', 'addressLine2', 'address2')
+    town = _first(addr_in, 'line3', 'addressLine3', 'town', 'city')
+    post = _first(addr_in, 'postCode', 'postcode', 'postalCode', 'zipCode')
+    if line1: addr['line1'] = line1[:120]
+    if line2: addr['line2'] = line2[:120]
+    if town: addr['town'] = town[:80]
+    if post: addr['postCode'] = post[:20]
     if not (phone or country or addr):
         return
     auth.update_contact(uid, phone=phone or None, country=country or None, address=addr or None)
 
 def _signup(handler, method, path):
-    """the onboarding form's application calls: the first step creates an application (its own id, so applications do not share one) and,
-    now that it carries a password too, a real account (_maybe_create_account); the last step ('completed': true) triggers the welcome
-    email (welcome.py). Everything else about the replies stays as recorded."""
+    """the onboarding form's application calls: the first step creates an application and, now that it carries a password
+    too, a real account (_maybe_create_account) -- that account's own id doubles as the application id, so later steps
+    (phone, address) can find their way back to it without the visitor needing to be signed in partway through filling
+    out a form. The last step ('completed': true) triggers the welcome email (welcome.py). Everything else about the
+    replies stays as recorded."""
     m = re.search(r'(?:^|/)productapplicationsgateway/personal/application(?:/([^/?]+))?/?$', path)
     if not m or method not in ('POST', 'PUT'):
         return False
@@ -789,22 +820,19 @@ def _signup(handler, method, path):
         j = json.loads(handler.rfile.read(n) or b'{}') if n else {}
     except ValueError:
         j = {}
-    vid = getattr(_CTX, 'sid', 'anon')
-    if vid == 'anon':                           # no visitor cookie yet: this is their first call to the form, so start one now,
-        vid = uuid.uuid4().hex                  # so whatever they enter here can be found again once they reach Personal details
-        handler._signup_sid = vid
-        _CTX.sid = vid
+    if getattr(_CTX, 'sid', 'anon') == 'anon':      # no visitor cookie yet: give this browser one now, for whatever else keys off it
+        handler._signup_sid = _CTX.sid = uuid.uuid4().hex
     hit = lookup(method, '/productapplicationsgateway/personal/application' + ('/00000000' if method == 'PUT' else ''), '')       # the recorded reply (its id is a placeholder)
     base = dict(hit[1]) if hit and isinstance(hit[1], dict) else {}
     if method == 'POST':
-        app_id = uuid.uuid4().hex[:16].upper()
+        uid = _maybe_create_account(j)
+        app_id = uid or uuid.uuid4().hex[:16].upper()      # the account's own id once one exists; a throwaway one if not (bad input, or already registered)
         welcome.capture(app_id, j)
-        vid = _maybe_create_account(vid, handler, j)
     else:
         app_id = m.group(1) or base.get('applicationId') or ''
+        uid = app_id if auth.get_user(app_id) else None
         if isinstance(j, dict) and j.get('completed') is True:
             welcome.complete(app_id, _public_origin(handler))
-    uid = auth.visitor_user_id(vid)
     if uid:
         _save_contact_from_signup(uid, j)
     return _send_json(handler, dict(base, applicationId=app_id))

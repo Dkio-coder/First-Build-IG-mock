@@ -194,7 +194,11 @@ var path;
 try { path = new URL(href).pathname; } catch (e) { return; }
 if (path.indexOf('/onboarding-form/') === 0 || path.indexOf('/registration/') === 0) return;
 clearInterval(timer);
-window.top.location.href = href;
+// The real form's own "done" page would normally send the whole tab on to a real IG page next, but here signing up
+// only creates the account (mockapi._maybe_create_account / auth.create_user) -- it does not log the visitor in.
+// Send them to log in with what they just set, the same as a returning visitor would, rather than wherever the
+// real app's own completion page happens to try to go.
+window.top.location.href = '/en/login/';
 }, 500);
 }
 if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', watch); } else { watch(); }
