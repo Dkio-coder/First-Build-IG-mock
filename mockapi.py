@@ -1082,12 +1082,20 @@ def _trade(handler, method, path):
         return _send_json(handler, {'ok': ok, 'message': message})
     if path == '/_mirror/deposit' and method == 'POST':                 # adding virtual funds is never gated by 2FA (only withdrawing is)
         _b = body()                 # reads the request once: body() takes it off the socket, so a second call would hang
+        if str(_b.get('mode') or '') == 'demo':
+            # the practice account is topped back up to what one starts with, rather than funded with an amount of the
+            # visitor's choosing: its money is not real, and the point of the button is to carry on practising
+            _k = tradesvc.key(vid, 'demo')
+            short = round(DEMO_BALANCE - tradesvc.account(_k)['funds'], 2)
+            if short <= 0:
+                return _send_json(handler, {'ok': True, 'funds': tradesvc.account(_k)['funds'], 'message': None})
+            done, info = tradesvc.deposit(_k, short)
+            return _send_json(handler, {'ok': done, 'message': None if done else info, 'funds': info if done else None})
         try:
             amount = round(float(_b.get('amount')), 2)
         except (TypeError, ValueError):
             return _send_json(handler, {'ok': False, 'message': 'Enter an amount to deposit.'})
-        _m = 'demo' if str(_b.get('mode') or '') == 'demo' else 'live'     # the Demo account's virtual funds, or the Live account's
-        done, info = tradesvc.deposit(tradesvc.key(vid, _m), amount)
+        done, info = tradesvc.deposit(tradesvc.key(vid, 'live'), amount)
         return _send_json(handler, {'ok': done, 'message': None if done else info, 'funds': info if done else None})
     if path == '/_mirror/withdraw/request' and method == 'POST':        # an amount to withdraw: moved at once if 2FA is off, else held for the code
         import twofactor

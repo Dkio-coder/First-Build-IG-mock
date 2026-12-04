@@ -85,15 +85,23 @@
     }).catch(function () {});
   }
 
+  // the practice account is not funded by the visitor: its button tops the virtual balance back up to what one
+  // starts with, so there is no amount to enter and no choice to make (see mockapi's DEMO_BALANCE)
+  if (DEMO) {
+    $('amount').closest('.row').style.display = 'none';
+    $('btn-deposit').textContent = 'Add virtual funds';
+    showPanel('panel-crypto');
+  }
+
   $('btn-deposit').addEventListener('click', function () {
-    var amount = parseFloat($('amount').value);
+    var amount = DEMO ? null : parseFloat($('amount').value);
     $('msg').className = ''; $('msg').textContent = '';
-    if (!amount || amount <= 0) { msg('Enter an amount to deposit.', false); return; }
+    if (!DEMO && (!amount || amount <= 0)) { msg('Enter an amount to deposit.', false); return; }
     fetch('/_mirror/deposit', {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amount: amount, mode: DEMO ? 'demo' : 'live' })
     }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d.ok) { msg(d.message || 'Could not deposit.', false); return; }
-      msg('Deposited ' + money(amount) + '. Funds: ' + money(d.funds) + '.', true);
+      msg(DEMO ? 'Your demo account is back to ' + money(d.funds) + '.' : 'Deposited ' + money(amount) + '. Funds: ' + money(d.funds) + '.', true);
       $('amount').value = ''; refreshFunds();
     });
   });
