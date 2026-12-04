@@ -451,6 +451,30 @@ def _good_till(o):
     return datetime.fromtimestamp(o['expires'] / 1000.0, tz=timezone.utc).strftime('%d/%m/%y %H:%M')
 
 
+def _net_off(b, epic, direction, size):
+    """IG's default on the deal ticket: dealing the other way on a market already held closes that holding first, and
+    only what is left over opens as a new position.  Ticking "Force open" is what turns this off and keeps both sides.
+    Called with the book already locked.  -> the size still to open."""
+    opposite = 'SELL' if direction == 'BUY' else 'BUY'
+    for p in [x for x in b['positions'] if x['epic'] == epic and x['direction'] == opposite]:
+        if size <= 1e-9:
+            break
+        take = min(size, p['size'])
+        price = _close_price(p)
+        pnl = _pnl_usd(dict(p, size=take), price)
+        full = take >= p['size'] - 1e-9
+        _jr(b, 'closure', pos=dict(p), size=take, close_level=price, reason='MANUAL', pnl=pnl, premium=0, full=full)
+        _cash(b, pnl, 'POSITION_CLOSED', p['dealId'])
+        if full:
+            b['positions'].remove(p)
+            _event(b, 'Delete', p)
+        else:
+            p['size'] = round(p['size'] - take, 8)
+            _event(b, 'Delete', p); _event(b, 'Add', p)               # partial: the platform replaces the position
+        size = round(size - take, 8)
+    return size
+
+
 def open_position(sid, req, details, tz=None):
     """req = the ticket's POST body.  Returns the deal reference; the confirmation is read back through report()."""
     ref = req.get('dealReference') or ('V%s' % uuid.uuid4().hex[:15].upper())
@@ -488,6 +512,13 @@ def open_position(sid, req, details, tz=None):
     _ensure(sid)
     with _lock:
         b = book(sid)
+        if not req.get('forceOpen'):                 # the ticket's "Force open" is off: net off against what is held first
+            left = _net_off(b, epic, direction, size)
+            if left <= 1e-9:                         # the deal did nothing but close: report it as the close it was
+                _report(b, ref, 'CLOSED', direction, size, level)
+                _flush(sid, b)
+                return ref
+            size = left
         p = {'dealId': 'DIAAAAB%08d' % (b['seq'] + 1), 'epic': epic, 'name': name, 'direction': direction, 'size': size, 'level': level,
              'stopLevel': stop, 'limitLevel': limit, 'created': int(time.time() * 1000), 'contractSize': contract, 'quoteCcy': quote_ccy,
              'kind': _kind(epic), 'point': point, 'stopType': stop_type, 'trailDist': trail_dist, 'trailStep': trail_step}

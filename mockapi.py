@@ -309,6 +309,26 @@ def _platform_accounts(path, body):
     return [dict(acc, accountId=a['id'], accountName=a['name'], currencyIsoCode=a['ccy'], productCode='CFD',
                  pending=PENDING if _mode() == 'live' else False)]
 
+def _add_spot_gold(path, body):
+    """The platform's Commodities list has Spot Silver, Platinum and Palladium but no ordinary Spot Gold -- the only gold
+    in it is "Weekend Spot Gold", the market IG runs when the rest are shut.  So looking up gold on a weekday found the
+    one market that is genuinely closed, which reads as gold being closed.  Add the everyday one (the epic the
+    dashboard's own price panel already uses, priced by pricesvc and on the COMEX schedule), built from the Silver
+    entry beside it so its shape is exactly what the rest of the list has."""
+    if not path.endswith('/findergateway/v2/instruments') or 'category=COMMODITIES' not in getattr(_CTX, 'query', ''):
+        return body
+    ins = ((body.get('results') or {}).get('instruments')) if isinstance(body, dict) else None
+    if not isinstance(ins, list) or any(i.get('epic') == GOLD_EPIC for i in ins if isinstance(i, dict)):
+        return body
+    tpl = next((i for i in ins if isinstance(i, dict) and i.get('epic') == 'CS.D.CFDSILVER.BMU.IP'), None)
+    if tpl is None:
+        return body
+    gold = json.loads(json.dumps(tpl))
+    gold.update(epic=GOLD_EPIC, id='C1425146176', name=GOLD_NAME, underlyingId='M9598M9780', underlyingName='Gold')
+    gold['instrumentData'].update(epic=GOLD_EPIC, marketName=GOLD_NAME, newsCode='GOLD')
+    gold['marketSnapshotData'] = dict(gold['marketSnapshotData'], midFormatted='', decimalPlacesFactor=2)
+    return dict(body, results=dict(body['results'], instruments=ins + [gold]))
+
 def _basic_info(path, body):
     """MyIG asks this once at start-up and decides from hasActiveDemoAccounts whether this client has a practice account
     at all: false and its own "create a demo account" panel is what the Demo tab and the dashboard show instead (the real
@@ -408,8 +428,9 @@ HIDDEN_CATEGORIES = {'IPOS'}
 HIDDEN_WATCHLISTS = {'IPOs'}          # names of watchlists dropped from the left menu
 
 # MyIG dashboard 'Live prices': one major market from each category that has a live price feed (pricesvc.py)
+GOLD_EPIC, GOLD_NAME = 'CS.D.CFDGOLD.BMU.IP', 'Spot Gold ($1)'
 DASH_MARKETS = [('CS.D.EURUSD.MINI.IP', 'EUR/USD Mini', 'CURRENCIES', 5), ('CS.D.BITCOIN.CFBMU.IP', 'Bitcoin ($0.1)', 'CRYPTOCURRENCY', 1),
-                ('CS.D.CFDGOLD.BMU.IP', 'Spot Gold ($1)', 'COMMODITIES', 2), ('UA.D.AAPL.CASH.IP', 'Apple Inc (24 Hours)', 'SHARES', 2),
+                (GOLD_EPIC, GOLD_NAME, 'COMMODITIES', 2), ('UA.D.AAPL.CASH.IP', 'Apple Inc (24 Hours)', 'SHARES', 2),
                 ('UC.D.QQQ.CASH.IP', 'Invesco QQQ Trust Series 1 (24 Hours)', 'SHARES', 2)]
 
 def _dash_markets(body):
@@ -1291,7 +1312,7 @@ def respond(handler, method):
                     uid = (auth.find_by_email(str(j.get('emailAddress') or j.get('email') or '')) or {}).get('id')
             if uid:
                 _save_contact_from_signup(uid, j)
-    data = json.dumps(_demo_hide(path, _platform_accounts(path, _basic_info(path, _account_details(path, _neutralize_country_redirects(path, _session_overrides(path, _apply_defaults(body)))))))).encode()
+    data = json.dumps(_demo_hide(path, _add_spot_gold(path, _platform_accounts(path, _basic_info(path, _account_details(path, _neutralize_country_redirects(path, _session_overrides(path, _apply_defaults(body))))))))).encode()
     handler.send_response(status if status != 204 else 200)
     handler.send_header('Content-Type', 'application/json; charset=utf-8')
     handler.send_header('Cache-Control', 'no-store'); handler.send_header('Access-Control-Allow-Origin', '*')
