@@ -189,7 +189,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         if re.search(r'/goto/(demo-)?wtp(v2)?$',path.rstrip('/')):          # /validate/api/goto/wtp, /myig/goto/demo-wtpv2, ...
             if not _logged_in(self):
                 self.send_response(302); self.send_header('Location','/en/login/?next='+quote(self.path,safe='')); self.end_headers(); return
-            _m='demo' if ('accountId=MIRR0D' in self.path or '/_ext/demo.ig.com/' in path or '/goto/demo-' in path) else 'live'
+            _m='demo' if (('accountId='+mockapi.DEMO_ACCOUNT_ID) in self.path or '/_ext/demo.ig.com/' in path or '/goto/demo-' in path) else 'live'
             if _m=='demo' and not _has_demo(self):      # no practice account yet -- MyIG is where one is created
                 self.send_response(302); self.send_header('Location','/en/myig/dashboard/'); self.end_headers(); return
             self._wtp_cookie=True; self._clear_mode=False; self._cookie_mode=_m

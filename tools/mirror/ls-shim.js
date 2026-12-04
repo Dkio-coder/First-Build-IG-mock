@@ -14,7 +14,7 @@
     return new Proxy(obj, { get: function (t, k) { if (k in t || typeof k !== 'string' || k === 'then' || k === 'toJSON') return t[k]; return function () {}; } });
   }
   function demoMode() { try { return /(?:^|;\s*)mirror_mode=demo\b/.test(document.cookie); } catch (e) { return false; } }
-  function itemIsDemo(item) { var i = String(item); return /MIRR0D/.test(i) ? true : (/MIRR0R/.test(i) ? false : demoMode()); }   // account id in the item name wins; else the opened account
+  function itemIsDemo(item) { var i = String(item); return /ZD8M57/.test(i) ? true : (/ZL4K29/.test(i) ? false : demoMode()); }   // account id in the item name wins; else the opened account
   function acctValue(field, demo, fig) {   // ACCOUNT stream fields (platform: FUNDS, EQUITY...; MyIG: AC_EQUITY, AC_AVAILABLE_CASH...); figures come from the server's virtual book of that account (Demo or Live)
     var u = String(field).toUpperCase().replace(/^AC_?/, ''), F = fig || {};
     function n(v) { return (v == null ? 0 : Number(v)).toFixed(2); }
@@ -109,7 +109,7 @@
     ['demo', 'live'].forEach(function (mode) { me._eventsOf(mode); });
   };
   Client.prototype._eventsOf = function (mode) {
-    var me = this, WO_RE = /^V2-M-MESSAGE_EVENT_HANDLER\|[A-Z0-9]+-WO-JSON/, acct = mode === 'live' ? /MIRR0R/ : /MIRR0D/, st = me._evState[mode];
+    var me = this, WO_RE = /^V2-M-MESSAGE_EVENT_HANDLER\|[A-Z0-9]+-WO-JSON/, acct = mode === 'live' ? /ZL4K29/ : /ZD8M57/, st = me._evState[mode];
     var subs = this._subs.filter(function (s) { var it = String(s._items[0] || ''); return s._active && acct.test(it) && (OPS_RE.test(it) || WO_RE.test(it)); });
     if (!subs.length || st.busy) return;
     st.busy = true;

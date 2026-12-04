@@ -179,15 +179,23 @@ def _apply_defaults(v):
     return v
 
 # Placeholder login for the trading platform (hand-written, NOT a real session): lets the app past its auth guard.
+# The account numbers shown all through MyIG and the platform.  Six upper-case characters, the shape IG's own account
+# numbers have (one of the captured pages carries a real one, Z6G11D); the MIRR0R / MIRR0D they replace read as
+# placeholder text wherever the page showed them.  The streaming stand-ins match on them too -- site/myigfe/ls-shim.js
+# and site/web-platform/assets/lightstreamer-core.min-*.js -- so those have to be changed with these.
+LIVE_ACCOUNT_ID = 'ZL4K29'
+DEMO_ACCOUNT_ID = 'ZD8M57'
+CLIENT_ID = 'ZQ31R8'
+
 # ember-simple-auth cookie store used by the platform: name "wtp:session", value = URL-encoded JSON (placeholder tokens)
 def session_cookies(mode='live'):
-    """the placeholder login cookie; its accountId follows the account the visitor chose (MIRR0R = Live, MIRR0D = Demo)"""
-    acc = 'MIRR0D' if mode == 'demo' else 'MIRR0R'
+    """the placeholder login cookie; its accountId follows the account the visitor chose"""
+    acc = DEMO_ACCOUNT_ID if mode == 'demo' else LIVE_ACCOUNT_ID
     v = __import__('urllib.parse', fromlist=['quote']).quote(json.dumps(
         {'authenticated': {'authenticator': 'authenticator:platform', 'cst': 'mirror-cst', 'xst': 'mirror-xst', 'accountId': acc}}, separators=(',', ':')), safe='')
     return ['wtp:session=' + v + '; Path=/']
 SESSION_COOKIES = session_cookies('live')
-SESSION_FIELDS = {'authenticationStatus': 'AUTHENTICATED', 'clientLocale': 'en-GB', 'currentAccountId': 'MIRR0R', 'currencyIsoCode': 'GBP',
+SESSION_FIELDS = {'authenticationStatus': 'AUTHENTICATED', 'clientLocale': 'en-GB', 'currentAccountId': LIVE_ACCOUNT_ID, 'currencyIsoCode': 'GBP',
                   'currencySymbol': '\u00a3', 'accountLabelType': 'CFD',
                   'webSiteId': 'inm', 'igCompany': 'ig', 'siteType': 'CFD', 'trackingId': 'mirror', 'timezoneOffset': 0,
                   'swapBand': 1}      # placeholder: the price-column list is built from SWAP_<band>_LONG/SHORT; 0 leaves it empty
@@ -197,8 +205,8 @@ import tradinghours
 _CTX = threading.local()                  # per-request: which account the visitor opened ('live' or 'demo', from the mirror_mode cookie)
 def _mode():
     return getattr(_CTX, 'mode', 'live')
-ACCOUNTS = {'live': {'id': 'MIRR0R', 'name': 'Account', 'ccy': 'USD', 'sym': '$'},
-            'demo': {'id': 'MIRR0D', 'name': 'Demo account', 'ccy': 'USD', 'sym': '$'}}
+ACCOUNTS = {'live': {'id': LIVE_ACCOUNT_ID, 'name': 'Account', 'ccy': 'USD', 'sym': '$'},
+            'demo': {'id': DEMO_ACCOUNT_ID, 'name': 'Demo account', 'ccy': 'USD', 'sym': '$'}}
 DEMO_BALANCE = 20000                      # virtual funds of the Demo account (the streaming stand-in reads the same figure)
 # Demo shows only markets that have a live price feed (pricesvc.classify) in these categories; everything else is dropped.
 DEMO_CATEGORIES = {'FX', 'CRYPTOCURRENCY', 'EQUITIES', 'COMMODITIES'}
@@ -216,7 +224,7 @@ def _acct_mode(path):
     separately; the trading platform asks the plain path and gets whichever account was opened (mirror_mode cookie)."""
     q = getattr(_CTX, 'query', '')
     ref = getattr(_CTX, 'referer', '')
-    if path.startswith('/_ext/demo.ig.com/') or 'accountId=MIRR0D' in q or '/myig/demo/' in ref: return 'demo'
+    if path.startswith('/_ext/demo.ig.com/') or ('accountId=' + DEMO_ACCOUNT_ID) in q or '/myig/demo/' in ref: return 'demo'
     if 'accountId=' in q or '/en/myig/' in ref: return 'live'
     return _mode()
 
@@ -415,7 +423,7 @@ def _demo_hide(path, body):
     _cs = re.search(r'/clientsecurity/accounts/([^/?]+)$', path)
     if _cs and isinstance(body, dict):                                      # which account the MyIG pages are about (as recorded: company, currency, form list)
         _m = 'demo' if _cs.group(1) == ACCOUNTS['demo']['id'] else 'live'
-        body = dict(body, accountId=_cs.group(1), clientId='MIRROR', companyId='igintl', currency=ACCOUNTS[_m]['ccy'], locale='en_GB', timezoneOffset=0, formDetails=[])
+        body = dict(body, accountId=_cs.group(1), clientId=CLIENT_ID, companyId='igintl', currency=ACCOUNTS[_m]['ccy'], locale='en_GB', timezoneOffset=0, formDetails=[])
     if path.endswith('/markets/details') and isinstance(body, dict):
         body = _with_status(body, False)
     elif path.endswith('/findergateway/v2/instruments') and isinstance(body, dict) and isinstance((body.get('results') or {}).get('instruments'), list):
