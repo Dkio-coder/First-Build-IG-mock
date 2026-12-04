@@ -266,6 +266,20 @@ def _funds(mode):
     except Exception:
         return DEMO_BALANCE if mode == 'demo' else 0
 
+def _neutralize_country_redirects(path, body):
+    """the captured productsConfiguration recording is for the 'igintl' journey, which (by real IG's own design) is not
+    meant for residents of the many countries that have their own dedicated onboarding flow -- entering one of those
+    (including the UK itself) makes the real wizard navigate to that country's flow instead, e.g. 'redirect':
+    {'type': 'hard', 'url': 'https://www.ig.com/uk/application-form', ...}. This mirror never captured any of those other
+    flows, so for every country here leave it selectable and let the one journey this mirror has handle it, instead of
+    trying (and failing) to leave the mirror entirely the moment a visitor picks one of those countries."""
+    if not path.endswith('/productapplicationsgateway/productsConfiguration') or not isinstance(body, dict):
+        return body
+    countries = body.get('countries')
+    if not isinstance(countries, list):
+        return body
+    return dict(body, countries=[dict(c, redirect=None) if isinstance(c, dict) else c for c in countries])
+
 def _account_details(path, body):
     if not path.endswith('/myig/api/client-account/details') or not isinstance(body, dict):
         return body
@@ -1130,7 +1144,7 @@ def respond(handler, method):
         _debug_log('fallback %s %s -> %s %s' % (method, path, status, json.dumps(body)[:200]))
     n = int(handler.headers.get('Content-Length') or 0)
     if n: handler.rfile.read(n)                      # swallow request body
-    data = json.dumps(_demo_hide(path, _account_details(path, _session_overrides(path, _apply_defaults(body))))).encode()
+    data = json.dumps(_demo_hide(path, _account_details(path, _neutralize_country_redirects(path, _session_overrides(path, _apply_defaults(body)))))).encode()
     handler.send_response(status if status != 204 else 200)
     handler.send_header('Content-Type', 'application/json; charset=utf-8')
     handler.send_header('Cache-Control', 'no-store'); handler.send_header('Access-Control-Allow-Origin', '*')
