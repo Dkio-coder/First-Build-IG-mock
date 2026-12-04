@@ -28,6 +28,9 @@ BADGE = (b'<div id="mirror-demo-badge" style="position:fixed;left:50%;bottom:6px
          b'background:rgba(17,17,17,.82);color:#fff;font:600 11px/1 system-ui,sans-serif;padding:5px 10px;border-radius:12px;'
          b'pointer-events:none;letter-spacing:.2px;white-space:nowrap">Internal training demo \xe2\x80\x94 unofficial copy, not IG</div>')
 NO_BADGE = ('/onboarding-form', '/_ext/', '/fe-cob', '/roadblocks')               # pages that load inside frames
+# kept in step with serve.py's _no_tags, including why the real tag-manager container has to go
+NO_TAGS = ((b'https://www.googletagmanager.com/gtm.js?id=', b'/_ext/mirror.local/no-tags.js?id='),
+           (b'https://www.googletagmanager.com/ns.html?id=', b'about:blank#'))
 REHOST = re.compile(r'^/web-platform/(index\.html|assets/(import-map-loader|vendor)-[0-9a-f]+\.js)$')
 SERVER_ONLY = re.compile(r'^/(web-platform/index\.html|en/myig/.*\.html|_not-mirrored\.html|404\.html|vercel\.json)$')
 
@@ -84,6 +87,8 @@ def main():
             if REHOST.match(rel):
                 data = rehost(data, o); rehosted += 1
             if rel.endswith('.html') and not rel.startswith(NO_BADGE):
+                for a, b in NO_TAGS:
+                    data = data.replace(a, b)
                 i = data.rfind(b'</body>')
                 data = data[:i] + BADGE + data[i:] if i >= 0 else data + BADGE
                 badged += 1

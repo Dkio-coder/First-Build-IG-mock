@@ -63,6 +63,14 @@ def _related_page(path):
     leaf=_tok(parts[-1]) if parts else set()
     if best and leaf and leaf<=_tok(best): return best       # a page that covers the whole last part of the address
     return anc or best or '/en/'                             # else the nearest section, else the closest word match, else the landing page
+# IG's own tag manager container, which the captured pages still load.  It is what puts the cookie-consent banner on
+# the page, configured for ig.com, so the choice it saves never applies here and the banner returns on every page.
+# Nothing in this mirror wants the real container anyway: point it at a file that does nothing.
+_NO_TAGS=((b'https://www.googletagmanager.com/gtm.js?id=', b'/_ext/mirror.local/no-tags.js?id='),
+          (b'https://www.googletagmanager.com/ns.html?id=', b'about:blank#'))
+def _no_tags(data):
+    for a,b in _NO_TAGS: data=data.replace(a,b)
+    return data
 DEMO_BADGE=(b'<div id="mirror-demo-badge" style="position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:2147483000;'
             b'background:rgba(17,17,17,.82);color:#fff;font:600 11px/1 system-ui,sans-serif;padding:5px 10px;border-radius:12px;'
             b'pointer-events:none;letter-spacing:.2px;white-space:nowrap">Internal training demo \xe2\x80\x94 unofficial copy, not IG</div>')
@@ -123,7 +131,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             if not p.endswith('/') and not p.startswith('/en/myig/'): return super().send_head()      # MyIG pages are app routes: no redirect to '.../' (its router does not match that)
             fs=os.path.join(fs,'index.html')
         if fs.endswith('.html') and os.path.isfile(fs) and not p.startswith(NO_BADGE):
-            data=_rehost(open(fs,'rb').read(),p+'index.html' if p.endswith('/') else p,self)      # '/web-platform/' is served from its index.html
+            data=_no_tags(_rehost(open(fs,'rb').read(),p+'index.html' if p.endswith('/') else p,self))      # '/web-platform/' is served from its index.html
             i=data.rfind(b'</body>')
             extra=DEMO_BADGE
             data=data[:i]+extra+data[i:] if i>=0 else data+extra
