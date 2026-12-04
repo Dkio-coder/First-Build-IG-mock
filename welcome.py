@@ -138,6 +138,7 @@ def render(first, origin, mode='cid'):
     <p style="margin:0;font-weight:700">The training team</p>
    </td></tr>
    <tr><td align="center" style="padding:30px 40px 36px"><img src="%(footer)s" width="400" alt="IG now available on TradingView" style="display:block;border:0;width:100%%;max-width:400px;height:auto"></td></tr>
+   <tr><td align="center" style="padding:0 40px 28px;%(font)sfont-size:12px;line-height:18px;color:#777">Training demo, not IG. Never enter real account details here.</td></tr>
   </table>
  </td></tr>
 </table></td></tr></table>
@@ -152,8 +153,9 @@ def render(first, origin, mode='cid'):
             '  3. Fund your account, and you are ready to trade.\n\n'
             'Not ready to fund an account yet? You can create a Demo account in your dashboard and practise first,\n'
             'starting with $20,000 of virtual funds.\n\n'
-            'See you in the markets,\nThe training team\n') % (first, first, login, start)
-    return 'Welcome to the IG training demo, %s' % first, html, text, images
+            'See you in the markets,\nThe training team\n\n'
+            'Training demo, not IG. Never enter real account details here.\n') % (first, first, login, start)
+    return 'Welcome to IG trading, %s' % first, html, text, images
 
 
 # ----------------------------------------------------------------------------------------------- sending
