@@ -15,7 +15,8 @@ ROOT_HOSTS = ['www.ig.com', 'deal.ig.com', 'demo.ig.com', 'demo-deal.ig.com', 'd
 # path prefixes that are API calls (never HTML pages)
 API_PREFIXES = ('/translations/v4/', '/productapplicationsgateway/', '/ws-ma-proxy/', '/myig/api/', '/en/myig/api/', '/nwtpdeal/', '/findergateway/', '/wtp-gateway/', '/chart/',
                 '/usermanagement/', '/_ext/api.ig.com/', '/_ext/demo-api.ig.com/', '/_ext/charts.ig.com/settings',
-                '/_ext/dgs.ig.com/dgs-api/', '/deal/', '/validate/', '/en/validate/', '/clientsecurity/', '/platform-reporting-gateway/', '/wtp-gateway/', '/pnl-legacy/', '/myaccount/', '/statements/')
+                '/_ext/dgs.ig.com/dgs-api/', '/deal/', '/validate/', '/en/validate/', '/clientsecurity/', '/platform-reporting-gateway/', '/wtp-gateway/', '/pnl-legacy/', '/myaccount/', '/statements/',
+                '/payments-gateway/')
 
 def _routes():
     try:
@@ -47,7 +48,7 @@ def is_api(path):
 # _contact_details, ...). A visitor with no real, logged-in account (auth.py) gets a plain 401 instead.
 AUTH_REQUIRED_PREFIXES = ('/ws-ma-proxy/', '/myig/api/', '/en/myig/api/', '/findergateway/', '/wtp-gateway/', '/chart/',
                           '/deal/', '/clientsecurity/', '/platform-reporting-gateway/', '/pnl-legacy/', '/myaccount/',
-                          '/statements/', '/usermanagement/', '/dgs-api/', '/_ext/charts.ig.com/settings')
+                          '/statements/', '/usermanagement/', '/dgs-api/', '/payments-gateway/', '/_ext/charts.ig.com/settings')
 # ... except these specific ones, which must stay reachable by anyone, because they are needed BEFORE there is an
 # account to be logged in to.  Checked by searching every page and script in site/ -- not just site/en, which is what
 # the first version of this list was checked against, and why /clientsecurity/encryptionkey below was missed:

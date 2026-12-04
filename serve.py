@@ -157,6 +157,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         try:
             _p=self.path.split('?')[0]
             _asset=_p.endswith(('.js','.css','.png','.jpg','.svg','.woff','.woff2','.ico','.gif','.map'))
+            _asset=_asset or _p in ('/_mirror/events','/_mirror/prices','/_mirror/account','/_mirror/telemetry')   # polled every second or two: drowns out everything else
             _ref=self.headers.get('Referer') or ''
             if ('/web-platform/' in _ref or '/onboarding-form' in _ref+_p or '/en/myig/' in _ref) and '/debug/' not in _p and (code>=300 or not _asset):
                 mockapi._debug_log('%s %s -> %s'%(self.command,_p,code))
