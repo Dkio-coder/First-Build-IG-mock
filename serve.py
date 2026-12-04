@@ -128,6 +128,16 @@ class H(http.server.SimpleHTTPRequestHandler):
     def _static_exists(self,path):
         fs=self.translate_path(path)
         return os.path.isfile(fs) or os.path.isfile(os.path.join(fs,'index.html'))
+    def send_response(self,code,*a,**k):
+        # temporary: the onboarding form's own failures show up as its generic error page, which says nothing about what
+        # actually failed.  Trace what that iframe asks for and what it got, so a live failure can be read back instead of guessed at.
+        try:
+            _p=self.path.split('?')[0]
+            _quiet=_p.endswith(('.js','.css','.png','.jpg','.svg','.woff','.woff2','.ico','.gif'))   # assets: only worth a line when they fail
+            if '/onboarding-form' in (_p+(self.headers.get('Referer') or '')) and '/debug/' not in _p and (code>=300 or not _quiet):
+                mockapi._debug_log('%s %s -> %s'%(self.command,_p,code))
+        except Exception: pass
+        return super().send_response(code,*a,**k)
     def do_OPTIONS(self):
         if not mockapi.respond(self,'OPTIONS'): self.send_error(404)
     def do_POST(self):

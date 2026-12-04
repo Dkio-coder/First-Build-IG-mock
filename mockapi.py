@@ -44,14 +44,19 @@ def is_api(path):
 # Of the API prefixes above, these carry one visitor's own account/trading data (balances, session, settings,
 # statements, deal history...) rather than public market data or pre-login calls, and reach mockapi.respond()'s
 # generic recorded-shape fallback rather than one of its own dedicated, already-gated handlers (_trade, _prefs,
-# _contact_details, ...). None of them are used by any page outside MyIG/the trading platform (checked against
-# every public page in site/en). A visitor with no real, logged-in account (auth.py) gets a plain 401 instead.
+# _contact_details, ...). A visitor with no real, logged-in account (auth.py) gets a plain 401 instead.
 AUTH_REQUIRED_PREFIXES = ('/ws-ma-proxy/', '/myig/api/', '/en/myig/api/', '/findergateway/', '/wtp-gateway/', '/chart/',
                           '/deal/', '/clientsecurity/', '/platform-reporting-gateway/', '/pnl-legacy/', '/myaccount/',
                           '/statements/', '/usermanagement/', '/dgs-api/', '/_ext/charts.ig.com/settings')
-# ... except these specific ones, which must stay reachable by anyone: a public legal document, linked from every
-# public page's footer, that happens to sit under /usermanagement/.
-AUTH_PUBLIC_PREFIXES = ('/usermanagement/customeragreements',)
+# ... except these specific ones, which must stay reachable by anyone, because they are needed BEFORE there is an
+# account to be logged in to.  Checked by searching every page and script in site/ -- not just site/en, which is what
+# the first version of this list was checked against, and why /clientsecurity/encryptionkey below was missed:
+#   * customeragreements  - a public legal document, linked from every public page's footer.
+#   * clientsecurity/encryptionkey - the public key the sign-up form and the login form fetch before sending a
+#     password.  Gating it broke sign-up outright: the onboarding wizard fetches it as the first step of "create my
+#     account" and routes to its own "we're having technical issues" page when that call fails (the account was still
+#     created, so the failure looked like it came from somewhere else entirely).
+AUTH_PUBLIC_PREFIXES = ('/usermanagement/customeragreements', '/clientsecurity/encryptionkey')
 
 def needs_auth(path, api_path):
     if api_path.startswith(AUTH_PUBLIC_PREFIXES):
@@ -772,10 +777,13 @@ def _maybe_create_account(payload):
     password = str(payload.get('password') or '')
     if not email or not password:
         return None
-    uid, _err = auth.create_user(email, password,
-                                  first=str(payload.get('firstName') or payload.get('firstname') or payload.get('forename') or '').strip(),
-                                  last=str(payload.get('lastName') or payload.get('surname') or '').strip(),
-                                  country=str(payload.get('countryOfResidence') or payload.get('country') or '').strip())
+    first = _first(payload, 'firstName', 'firstname', 'forename').strip()
+    last = _first(payload, 'lastName', 'surname').strip()
+    if not first:                       # the real wizard asks for one "name" field and sends it whole, as fullName
+        first, _, rest = _first(payload, 'fullName', 'name').strip().partition(' ')
+        last = last or rest.strip()
+    uid, _err = auth.create_user(email, password, first=first, last=last,
+                                  country=_first(payload, 'countryOfResidence', 'country').strip())
     return uid
 
 def _log_signup_keys(payload, tag=''):
@@ -802,7 +810,7 @@ def _debug_log(line):
         if os.path.exists(path):
             lines = open(path).read().splitlines()
         lines.append('%s %s' % (time.strftime('%H:%M:%S'), line))
-        open(path, 'w').write('\n'.join(lines[-200:]) + '\n')
+        open(path, 'w').write('\n'.join(lines[-600:]) + '\n')
     except OSError:
         pass
 
@@ -868,7 +876,11 @@ def _signup(handler, method, path):
     if uid:
         _save_contact_from_signup(uid, j)
     resp = dict(base, applicationId=app_id)
-    _debug_log('signup %s %s -> %s' % (method, path, json.dumps(resp)[:300]))
+    # the wizard encrypts the password with /clientsecurity/encryptionkey's key when it can, and says so with this flag;
+    # it can't here (the chunk that does the encrypting was never captured), so what arrives is the password as typed --
+    # which is what auth.create_user needs.  Worth seeing in the trace, because an encrypted one would make a new
+    # account impossible to log in to.
+    _debug_log('signup %s %s (encrypted=%s, account=%s) -> %s' % (method, path, j.get('passwordEncrypted'), bool(uid), json.dumps(resp)[:200]))
     return _send_json(handler, resp)
 
 def _research(handler, method, path):
@@ -1074,10 +1086,12 @@ def respond(handler, method):
     if path == '/_mirror/debug/signup-log' and method == 'GET':        # temporary: see what the real onboarding wizard actually sends/gets, without guessing
         if _logged_in_uid() is None:          # never served to an anonymous visitor -- it's a trace of OTHER visitors' signup activity (no emails/passwords in it, but still not public)
             return _send_json(handler, {'message': 'You need to be logged in to do that.'}, status=401)
-        try:
-            text = open(os.path.join(HERE, 'mock', '_debug_signup.log')).read()
-        except OSError:
-            text = '(empty)'
+        text = ''
+        for name in ('_debug_signup.log', 'signup_payload_keys.log'):
+            try:
+                text += '===== %s =====\n%s\n' % (name, open(os.path.join(HERE, 'mock', name)).read())
+            except OSError:
+                text += '===== %s =====\n(empty)\n' % name
         handler.send_response(200); handler.send_header('Content-Type', 'text/plain; charset=utf-8'); handler.end_headers()
         handler.wfile.write(text.encode())
         return True
