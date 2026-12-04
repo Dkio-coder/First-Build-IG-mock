@@ -494,7 +494,6 @@ def _read_json_body(handler):
 def _email_check(handler):
     email = (_read_json_body(handler).get('emailAddress') or '').strip()
     available = bool(auth.EMAIL_RE.match(email)) and not auth.email_taken(email, exclude_id=_logged_in_uid())
-    _debug_log('email_check (valid format=%s) -> %s' % (bool(auth.EMAIL_RE.match(email)), available))   # never the address itself
     return _send_json(handler, available)
 
 # Changing the email on file now goes through a one-time code sent to the CURRENT address (plus the authenticator code,
@@ -801,19 +800,6 @@ def _log_signup_keys(payload, tag=''):
     except OSError:
         pass
 
-def _debug_log(line):
-    """diagnostic only, same spirit as _log_signup_keys: a rolling trace of the signup wizard's own calls and what this
-    mirror answered, so a live failure can be read back afterwards instead of re-guessed. Capped so it can't grow forever."""
-    try:
-        path = os.path.join(HERE, 'mock', '_debug_signup.log')
-        lines = []
-        if os.path.exists(path):
-            lines = open(path).read().splitlines()
-        lines.append('%s %s' % (time.strftime('%H:%M:%S'), line))
-        open(path, 'w').write('\n'.join(lines[-600:]) + '\n')
-    except OSError:
-        pass
-
 def _first(payload, *keys):
     for k in keys:
         v = payload.get(k)
@@ -876,11 +862,6 @@ def _signup(handler, method, path):
     if uid:
         _save_contact_from_signup(uid, j)
     resp = dict(base, applicationId=app_id)
-    # the wizard encrypts the password with /clientsecurity/encryptionkey's key when it can, and says so with this flag;
-    # it can't here (the chunk that does the encrypting was never captured), so what arrives is the password as typed --
-    # which is what auth.create_user needs.  Worth seeing in the trace, because an encrypted one would make a new
-    # account impossible to log in to.
-    _debug_log('signup %s %s (encrypted=%s, account=%s) -> %s' % (method, path, j.get('passwordEncrypted'), bool(uid), json.dumps(resp)[:200]))
     return _send_json(handler, resp)
 
 def _research(handler, method, path):
@@ -1083,18 +1064,6 @@ def respond(handler, method):
     _CTX.tz = __import__('urllib.parse', fromlist=['unquote']).unquote(_tm.group(1)) if _tm else None
     _CTX.referer = handler.headers.get('Referer') or ''
     _CTX.origin = _public_origin(handler)
-    if path == '/_mirror/debug/signup-log' and method == 'GET':        # temporary: see what the real onboarding wizard actually sends/gets, without guessing
-        if _logged_in_uid() is None:          # never served to an anonymous visitor -- it's a trace of OTHER visitors' signup activity (no emails/passwords in it, but still not public)
-            return _send_json(handler, {'message': 'You need to be logged in to do that.'}, status=401)
-        text = ''
-        for name in ('_debug_signup.log', 'signup_payload_keys.log'):
-            try:
-                text += '===== %s =====\n%s\n' % (name, open(os.path.join(HERE, 'mock', name)).read())
-            except OSError:
-                text += '===== %s =====\n(empty)\n' % name
-        handler.send_response(200); handler.send_header('Content-Type', 'text/plain; charset=utf-8'); handler.end_headers()
-        handler.wfile.write(text.encode())
-        return True
     if method == 'OPTIONS':
         handler.send_response(204)
         handler.send_header('Access-Control-Allow-Origin', '*'); handler.send_header('Access-Control-Allow-Headers', '*')
@@ -1154,8 +1123,6 @@ def respond(handler, method):
         log_unmatched(method, path)
         hit = (200, {})
     status, body = hit
-    if '/productapplicationsgateway/' in path:
-        _debug_log('fallback %s %s -> %s %s' % (method, path, status, json.dumps(body)[:200]))
     n = int(handler.headers.get('Content-Length') or 0)
     if n: handler.rfile.read(n)                      # swallow request body
     data = json.dumps(_demo_hide(path, _account_details(path, _neutralize_country_redirects(path, _session_overrides(path, _apply_defaults(body)))))).encode()

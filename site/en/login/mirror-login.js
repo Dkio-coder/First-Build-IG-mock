@@ -23,19 +23,44 @@
     showError('Incorrect email or password.');
   }
 
-  document.addEventListener('submit', function (e) {
-    var form = e.target;
-    if (!form || form.id !== 'loginForm') return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
+  var busy = false;
+  function submitLogin() {
+    if (busy) return;
+    busy = true;
     var email = (($('account_id') || {}).value || '').trim();
     var password = ($('nonEncryptedPassword') || {}).value || '';
     fetch('/dealing/pd/login.htm', {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: email, password: password })
     }).then(function (r) { return r.json(); }).then(function (d) {
-      if (d.ok) { window.location.href = new URLSearchParams(location.search).get('next') || d.redirect || '/en/myig/dashboard/'; }
-      else { showError(d.message || 'Incorrect email or password.'); }
-    }).catch(function () { showError('Could not reach the server. Try again.'); });
+      if (d.ok) { window.location.href = new URLSearchParams(location.search).get('next') || d.redirect || '/en/myig/dashboard/'; return; }
+      busy = false;
+      showError(d.message || 'Incorrect email or password.');
+    }).catch(function () { busy = false; showError('Could not reach the server. Try again.'); });
+  }
+
+  // The real page's own script binds a click handler to #loginbutton that calls preventDefault(), so the form never
+  // fires a submit event at all and hands the password to a login SDK whose services this mirror does not have.
+  // Taking the click in the capture phase, before that handler, is what keeps the button working here; the submit
+  // listener below still covers pressing Enter in one of the fields.
+  document.addEventListener('click', function (e) {
+    var el = e.target;
+    while (el && el !== document) {
+      if (el.id === 'loginbutton') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        submitLogin();
+        return;
+      }
+      el = el.parentNode;
+    }
+  }, true);
+
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form || form.id !== 'loginForm') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    submitLogin();
   }, true);
 })();
