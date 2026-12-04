@@ -1250,7 +1250,27 @@ def respond(handler, method):
     if '/web-platform/' in getattr(_CTX, 'referer', '') and body in ({}, [], None):
         _debug_log('empty %s %s -> %s {}' % (method, path, status))
     n = int(handler.headers.get('Content-Length') or 0)
-    if n: handler.rfile.read(n)                      # swallow request body
+    raw = handler.rfile.read(n) if n else b''        # swallow request body
+    if raw and '/productapplicationsgateway/' in path:
+        # The sign-up form spreads what it collects over several of its own calls, and only two of them are answered
+        # here by name (_signup).  Rather than keep guessing which one carries the phone and the address, take them
+        # from any of its calls that turns out to have them, for whichever account that call is about.
+        try:
+            j = json.loads(raw)
+        except ValueError:
+            j = None
+        if isinstance(j, dict):
+            _log_signup_keys(j, '%s %s' % (method, path.rsplit('/', 1)[0].rsplit('/', 2)[-1]))
+            uid = _logged_in_uid()
+            if uid is None:                        # mid-sign-up there is no one logged in: the account is named by the path or the payload
+                for seg in path.split('/'):
+                    if len(seg) > 8 and auth.get_user(seg):
+                        uid = seg
+                        break
+                else:
+                    uid = (auth.find_by_email(str(j.get('emailAddress') or j.get('email') or '')) or {}).get('id')
+            if uid:
+                _save_contact_from_signup(uid, j)
     data = json.dumps(_demo_hide(path, _platform_accounts(path, _basic_info(path, _account_details(path, _neutralize_country_redirects(path, _session_overrides(path, _apply_defaults(body)))))))).encode()
     handler.send_response(status if status != 204 else 200)
     handler.send_header('Content-Type', 'application/json; charset=utf-8')
