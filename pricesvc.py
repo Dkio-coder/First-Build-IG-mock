@@ -238,4 +238,15 @@ def quotes(epics):
                     out[e] = _row(float(q['c']), change=float(q.get('d') or 0), change_pct=float(q.get('dp') or 0), spread=0.0006)
                 except Exception:
                     pass
+    # Say whether each market is actually open.  _row cannot know -- it has no epic -- so every quote claimed
+    # TRADEABLE, which is what the platform shows: markets looked dealable at the weekend and only the deal itself
+    # came back refused.  The platform reads this value straight through (its V4 stream does no mapping), and
+    # 'CLOSED' is one of the states it knows.
+    import tradinghours
+    for e, row in out.items():
+        try:
+            if tradinghours.status(e)['open'] is False:
+                row['market_state'] = 'CLOSED'
+        except Exception:
+            pass
     return out
