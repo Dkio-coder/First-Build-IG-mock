@@ -86,6 +86,17 @@ look like a fault in the endpoint. The startup check runs one endpoint at a time
 before judging, and starts after the first scan rather than alongside it -- without that it reported its own
 impatience as a broken endpoint, on all four chains at once.
 
+Give a keyed endpoint a keyless one behind it, comma-separated, so a rate-limited primary falls through instead of
+stopping deposits on that chain:
+
+```
+RPC_POLYGON = https://polygon-mainnet.infura.io/v3/<key>,https://polygon-bor-rpc.publicnode.com
+```
+
+Startup checks every token against its chain, which is itself a burst, and a keyed endpoint answers a burst with
+429. That refusal is waited out and retried rather than treated as fatal -- without that it became a crash loop,
+the process exiting and the platform restarting it into the same limit.
+
 ### Testing an endpoint before trusting it
 
 ```bash

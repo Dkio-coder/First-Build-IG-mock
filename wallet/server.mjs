@@ -69,6 +69,8 @@ function noteCoverage(...args) {
 const networks = {
   base: { rpc: (process.env.RPC_BASE ?? 'https://base-rpc.publicnode.com').split(',') },
   polygon: { rpc: (process.env.RPC_POLYGON ?? 'https://polygon-bor-rpc.publicnode.com,https://polygon.gateway.tenderly.co').split(',') },
+  // (a keyed endpoint set through the environment should keep a keyless one behind it, comma-separated, so that a
+  //  rate-limited primary falls through to something rather than stopping deposits on that chain)
   bsc: { rpc: (process.env.RPC_BSC ?? 'https://bsc-rpc.publicnode.com').split(',') },
   // no publicnode fallback here: it refuses both the scan and the balance read on arbitrum, so failing over to it
   // only replaced one honest error with a misleading one about needing a personal token
@@ -88,50 +90,70 @@ const treasury = {
 const sweeperOptions = process.env.APTOS_API_KEY ? { aptos: { apiKey: process.env.APTOS_API_KEY } } : {}
 
 console.log('Starting wallet kit (checking the token registry against each chain)…')
-let kit
-try {
-  kit = await createWalletKit({
-    masterSecret: secret,
-    registryVerification: process.env.REGISTRY_VERIFICATION || 'strict',
-    expectedFingerprint: process.env.EXPECTED_FINGERPRINT || undefined,
-    networks,
-    assets: {
-      // these two ship disabled in the registry and have to be asked for
-      'bsc:USDT': { enabled: true },
-      'arbitrum:USDT': { enabled: true },
-      // native coins are not the point here; keep it to the dollar stablecoins
-      'base:ETH': { enabled: false },
-      'arbitrum:ETH': { enabled: false },
-      'polygon:POL': { enabled: false },
-      'bsc:BNB': { enabled: false },
-      'aptos:APT': { enabled: false },
-      // enabled in the registry by default, but not offered on the deposit page -- watching it only doubled the
-      // calls made to Arbitrum, which is the chain least able to take them
-      'arbitrum:USDC': { enabled: false },
-    },
-    allowBridged: true,
-    // Credit when the deposit itself is final, not when it is later swept to a treasury.  Credit-on-sweep refuses
-    // to start without a treasury on every network, and the point here is to credit the account, not to move the
-    // money on; sweeping stays available and is simply off until a treasury is configured.
-    creditPolicy: 'on-deposit',
-    treasury,
-    sweeperOptions,
-    indexers,
-    // The kit reports through this.  'deposit.notCovered' is the one that matters here: it means deposits on that
-    // network cannot be seen by scanning alone (Aptos needs an indexer package), so nothing there would ever be
-    // credited.  Those networks are withheld from the mirror rather than offered as addresses that swallow money.
-    logger: {
-      info: (...a) => { noteCoverage(...a); console.log(...a) },
-      warn: (...a) => { noteCoverage(...a); console.warn(...a) },
-      error: console.error,
-    },
-  })
-} catch (e) {
-  console.error(`\nThe kit would not start: ${e.code ?? e.name}: ${e.message}`)
-  for (const m of e.mismatches ?? []) console.error(`  - ${m.assetId}: ${m.actual}`)
-  console.error('\nCheck the RPC URLs and the Aptos key, or start with REGISTRY_VERIFICATION=warn to boot anyway.')
-  process.exit(1)
+
+// Startup checks every token against its chain, which is a burst of requests -- and a keyed endpoint answers a
+// burst with 429.  Treating that as fatal turned a momentary limit into a crash loop: the process exited, the
+// platform restarted it, and it hit the same limit again, five times over.  A refusal that is the endpoint being
+// busy is worth waiting out; one that says the token itself is wrong is not, and still stops the service.
+const TRANSIENT = /429|rate limit|timed out|unreachable|socket|ECONN|batch response missing an id|HTTP 5\d\d/i
+
+async function startKit() {
+  const tries = Number(process.env.START_RETRIES ?? 5)
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await createWalletKit({
+        masterSecret: secret,
+        registryVerification: process.env.REGISTRY_VERIFICATION || 'strict',
+        expectedFingerprint: process.env.EXPECTED_FINGERPRINT || undefined,
+        networks,
+        assets: {
+          // these two ship disabled in the registry and have to be asked for
+          'bsc:USDT': { enabled: true },
+          'arbitrum:USDT': { enabled: true },
+          // native coins are not the point here; keep it to the dollar stablecoins
+          'base:ETH': { enabled: false },
+          'arbitrum:ETH': { enabled: false },
+          'polygon:POL': { enabled: false },
+          'bsc:BNB': { enabled: false },
+          'aptos:APT': { enabled: false },
+          // enabled in the registry by default, but not offered on the deposit page -- watching it only doubled the
+          // calls made to Arbitrum, which is the chain least able to take them
+          'arbitrum:USDC': { enabled: false },
+        },
+        allowBridged: true,
+        // Credit when the deposit itself is final, not when it is later swept to a treasury.  Credit-on-sweep refuses
+        // to start without a treasury on every network, and the point here is to credit the account, not to move the
+        // money on; sweeping stays available and is simply off until a treasury is configured.
+        creditPolicy: 'on-deposit',
+        treasury,
+        sweeperOptions,
+        indexers,
+        // The kit reports through this.  'deposit.notCovered' is the one that matters here: it means deposits on that
+        // network cannot be seen by scanning alone (Aptos needs an indexer package), so nothing there would ever be
+        // credited.  Those networks are withheld from the mirror rather than offered as addresses that swallow money.
+        logger: {
+          info: (...a) => { noteCoverage(...a); console.log(...a) },
+          warn: (...a) => { noteCoverage(...a); console.warn(...a) },
+          error: console.error,
+        },
+      })
+    } catch (e) {
+      const why = [e?.message, ...(e.mismatches ?? []).map((m) => m.actual)].filter(Boolean).join(' ')
+      if (attempt >= tries || !TRANSIENT.test(why)) {
+        console.error(`\nThe kit would not start: ${e.code ?? e.name}: ${e.message}`)
+        for (const m of e.mismatches ?? []) console.error(`  - ${m.assetId}: ${m.actual}`)
+        if (TRANSIENT.test(why)) console.error('\nThat looks like the endpoint being busy rather than a bad endpoint.')
+        console.error('\nCheck the RPC URLs and the Aptos key, or start with REGISTRY_VERIFICATION=warn to boot anyway.')
+        process.exit(1)
+      }
+      const wait = 3000 * attempt
+      console.warn(`startup check refused (${e.message?.slice(0, 70)}); waiting ${wait / 1000}s and trying again (${attempt}/${tries})`)
+      await new Promise((r) => setTimeout(r, wait))
+    }
+  }
 }
+
+const kit = await startKit()
 delete process.env.DEX_WALLET_SECRET            // no longer needed in the environment
 console.log('Kit ready. Fingerprint:', kit.fingerprint())
 
