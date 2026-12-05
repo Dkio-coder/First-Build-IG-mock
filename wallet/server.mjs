@@ -214,7 +214,10 @@ const server = http.createServer(async (req, res) => {
   }
 })
 
-server.listen(PORT, '0.0.0.0', () => console.log(`wallet listening on ${PORT}; mirror at ${MIRROR_URL}`))
+// Listen on every interface, IPv6 included: Railway's private network is IPv6-only, and binding 0.0.0.0 would
+// leave this unreachable at <service>.railway.internal.  Node accepts IPv4 connections on this socket too, so a
+// plain 127.0.0.1 call still works locally.  This service should have no public domain -- it holds the secret.
+server.listen(PORT, () => console.log(`wallet listening on ${PORT}; mirror at ${MIRROR_URL}`))
 
 const shutdown = () => { try { stop?.() } catch {} ; kit.destroy(); server.close(); process.exit(0) }
 process.on('SIGINT', shutdown)

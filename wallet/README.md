@@ -22,8 +22,12 @@ Set these in the service's environment (Railway: Variables):
 | `TREASURY_EVM`, `TREASURY_APTOS` | optional; only to send sweeps somewhere other than the addresses built in. |
 | `PORT` | defaults to 8787 |
 
-On the mirror set `WALLET_URL` (this service's private address) and the same `WALLET_TOKEN`. With either missing the
-mirror simply offers no crypto deposits.
+On the mirror set `WALLET_URL` and the same `WALLET_TOKEN`. With either missing the mirror simply offers no crypto
+deposits.
+
+`WALLET_URL` is this service's address on Railway's private network: `http://<service-name>.railway.internal:8787`,
+with `PORT=8787` set here so the port is a known one. **Do not give this service a public domain** -- it holds the
+master secret, and the mirror is the only thing that needs to reach it.
 
 Locally:
 
