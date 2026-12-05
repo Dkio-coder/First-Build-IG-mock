@@ -240,10 +240,27 @@ def _pts(p, key):
     return round(p[key] / p['point'], 4) if p.get(key) and p.get('point') else None
 
 
+def _contract_size_usd(p):
+    """The contract size to report to the platform.  Its own row arithmetic is (latest - open) * dealSize *
+    contractSize with no currency step in it -- it expects the account's currency to be handled through an exchange
+    rate this mirror has no honest value to put in -- so for a market quoted in anything but dollars its rows came
+    out in the quote currency while the account figures beside them were in dollars.  Folding the rate into the
+    contract size makes the platform's own sum come to the same dollars the account reports."""
+    return p['contractSize'] * _usd_per(p['quoteCcy'])
+
+
+def _dir_sign(direction):
+    """'BUY'/'SELL' as the platform's Position model wants it.  It decides a position is short with a strict
+    isShort(){return "-"===this.direction} and passes the field through from here untouched, so the word 'SELL'
+    read as not-short: every short position was valued as if it were long, which flips the sign of its profit and
+    loss.  Working orders are not affected -- that model normalises '+' / 'BUY' / '-' / 'SELL' alike."""
+    return '-' if direction == 'SELL' else '+'
+
+
 def _opu(p):
     """body of the platform's open-position stream message (what the platform builds a Position from)"""
-    return {'epic': {'lotSize': 1, 'scalingFactor': p['contractSize'], 'displayName': p['name']},
-            'openPosition': {'epic': p['epic'], 'dealId': p['dealId'], 'dealSize': p['size'], 'direction': p['direction'], 'openLevel': p['level'],
+    return {'epic': {'lotSize': 1, 'scalingFactor': _contract_size_usd(p), 'displayName': p['name']},
+            'openPosition': {'epic': p['epic'], 'dealId': p['dealId'], 'dealSize': p['size'], 'direction': _dir_sign(p['direction']), 'openLevel': p['level'],
                              'epicOpenLevel': p['level'], 'createdUTCDate': _iso(p['created']), 'formattedLimitLevel': p['limitLevel'],
                              'formattedStopLevel': p['stopLevel'], 'limitLevel': p['limitLevel'], 'stopLevel': p['stopLevel'],
                              'trailingStopDistance': _pts(p, 'trailDist'), 'trailingStep': _pts(p, 'trailStep'),
@@ -878,9 +895,9 @@ def positions_view(sid, details_for):
     with _lock:
         for p in book(sid)['positions']:
             d = details_for(p['epic']) or {}
-            od = {'epic': p['epic'], 'exchangeRateFid': None, 'bookCost': None, 'indicativeCollateralValue': None, 'contractSize': p['contractSize'],
+            od = {'epic': p['epic'], 'exchangeRateFid': None, 'bookCost': None, 'indicativeCollateralValue': None, 'contractSize': _contract_size_usd(p),
                   'currencyCodeISO': CCY, 'currencySymbol': '$', 'createdDate': _iso(p['created']), 'channel': 'WTP', 'dealId': p['dealId'],
-                  'dealSize': p['size'], 'direction': p['direction'], 'displayPeriod': '-', 'period': '-', 'epicOpenLevel': p['level'],
+                  'dealSize': p['size'], 'direction': _dir_sign(p['direction']), 'displayPeriod': '-', 'period': '-', 'epicOpenLevel': p['level'],
                   'isDMA': False, 'limitLevel': p['limitLevel'], 'openLevel': p['level'], 'priceType': 'ABSOLUTE', 'stopLevel': p['stopLevel'],
                   'stopType': p.get('stopType') or 'NON_GUARANTEED', 'trailingStopDistance': _pts(p, 'trailDist'), 'trailingStep': _pts(p, 'trailStep'),
                   'knockoutLevel': None, 'displayName': p['name']}
