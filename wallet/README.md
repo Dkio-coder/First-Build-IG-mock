@@ -21,7 +21,13 @@ Set these in the service's environment (Railway: Variables):
 | `APTOS_API_KEY` | optional; an Aptos Labs key for the Aptos RPC |
 | `TREASURY_EVM`, `TREASURY_APTOS` | optional; only to send sweeps somewhere other than the addresses built in. |
 | `SWEEPING` | `on` to sweep deposits to the treasuries. Off by default; see below. |
+| `RPC_BASE`, `RPC_POLYGON`, `RPC_BSC`, `RPC_ARBITRUM` | your own endpoints, comma-separated for failover. Without them the keyless defaults below are used. |
+| `DEPOSIT_LOOKBACK` | how many blocks a cold start looks back. 50 by default; see below. |
 | `PORT` | defaults to 8787 |
+
+These are read from this service's own environment and nowhere else. A `.env` file in the repository is for running
+it on your own machine -- the deployed service never sees it, so anything set there has to be set again in the
+hosting platform's variables.
 
 On the mirror set `WALLET_URL` and the same `WALLET_TOKEN`. With either missing the mirror simply offers no crypto
 deposits.

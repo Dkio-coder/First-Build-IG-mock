@@ -70,7 +70,9 @@ const networks = {
   base: { rpc: (process.env.RPC_BASE ?? 'https://base-rpc.publicnode.com').split(',') },
   polygon: { rpc: (process.env.RPC_POLYGON ?? 'https://polygon-bor-rpc.publicnode.com,https://polygon.gateway.tenderly.co').split(',') },
   bsc: { rpc: (process.env.RPC_BSC ?? 'https://bsc-rpc.publicnode.com').split(',') },
-  arbitrum: { rpc: (process.env.RPC_ARBITRUM ?? 'https://arbitrum.gateway.tenderly.co,https://arbitrum-one-rpc.publicnode.com').split(',') },
+  // no publicnode fallback here: it refuses both the scan and the balance read on arbitrum, so failing over to it
+  // only replaced one honest error with a misleading one about needing a personal token
+  arbitrum: { rpc: (process.env.RPC_ARBITRUM ?? 'https://arbitrum.gateway.tenderly.co').split(',') },
   aptos: { rpc: (process.env.RPC_APTOS ?? 'https://api.mainnet.aptoslabs.com/v1').split(',') },
 }
 
@@ -214,7 +216,18 @@ function relayerSample(id) {
 }
 
 async function checkRpcs() {
-  return Promise.all(Object.entries(networks).map(([id, cfg]) => checkOne(id, (cfg.rpc || [])[0])))
+  // Every url in each list, not just the first.  The scan fails over down the list, so a healthy primary in front
+  // of a dead fallback reads as healthy while deposits quietly go unseen -- which is exactly what happened.
+  const jobs = []
+  for (const [id, cfg] of Object.entries(networks)) {
+    const urls = cfg.rpc || []
+    if (!urls.length) { jobs.push(Promise.resolve(`${id}: no endpoint set`)); continue }
+    urls.forEach((u, i) => {
+      const label = urls.length > 1 ? `${id}[${i}]` : id
+      jobs.push(checkOne(id, u).then((line) => line.replace(new RegExp('^' + id + ':'), label + ':')))
+    })
+  }
+  return Promise.all(jobs)
 }
 
 // ---------------------------------------------------------------- talking to the mirror
