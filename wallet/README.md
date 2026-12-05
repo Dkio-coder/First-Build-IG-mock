@@ -44,12 +44,22 @@ stops the service instead of quietly handing out different addresses.
 ## Sweeping
 
 Swept deposits go to the treasuries built into `server.mjs`. Sweeping also needs gas, which the relayers pay, and
-the relayer addresses come from the master secret -- so only this service can tell you what they are:
+the relayer addresses come from the master secret -- so only this service can say what they are. **It prints them on
+startup**, so read them from the deploy log:
 
-```bash
-curl -s -H "X-Wallet-Token: $WALLET_TOKEN" http://127.0.0.1:8787/relayers
+```
+Sweeps go to:
+  evm    0x...
+Gas is paid by these relayers -- send native coin to each, or nothing is swept:
+  evm    0x...   (ETH on Base and Arbitrum, POL on Polygon, BNB on BNB Chain)
+  aptos  0x...   (APT)
 ```
 
-Send native coin to each: ETH on Base and Arbitrum, POL on Polygon, BNB on BNB Chain, APT on Aptos. `health` in that
-answer reports what each one holds. Deposits are credited whether or not sweeping works; without gas they simply stay
-in the per-account addresses.
+Send native coin to each. To see what they currently hold, open a shell on this service (`railway ssh`) and ask it
+from inside -- it has no public address:
+
+```bash
+curl -s -H "X-Wallet-Token: $WALLET_TOKEN" http://127.0.0.1:$PORT/relayers
+```
+
+Deposits are credited whether or not sweeping works; without gas they simply stay in the per-account addresses.

@@ -127,6 +127,19 @@ console.log('Kit ready. Fingerprint:', kit.fingerprint())
 if (!Object.keys(treasury).length) console.warn('No treasury set: deposits will not be swept.')
 if (!aptosIndexed) console.warn('Aptos indexer off: Aptos addresses will not be offered.')
 
+// Printed so the relayers can be funded by reading this service's log, with no need to reach it over the network --
+// it has no public address, by design.  These are public receiving addresses derived from the secret, never keys,
+// and the secret cannot be worked back from them.  Sweeping does nothing until each holds some native coin.
+{
+  const rel = kit.getRelayerAddresses()
+  const coin = { evm: 'ETH on Base and Arbitrum, POL on Polygon, BNB on BNB Chain', aptos: 'APT' }
+  console.log('\nSweeps go to:')
+  for (const [family, addr] of Object.entries(treasury)) console.log(`  ${family.padEnd(6)} ${addr}`)
+  console.log('Gas is paid by these relayers -- send native coin to each, or nothing is swept:')
+  for (const [family, addr] of Object.entries(rel)) console.log(`  ${family.padEnd(6)} ${addr}   (${coin[family] ?? 'native coin'})`)
+  console.log('')
+}
+
 // ---------------------------------------------------------------- talking to the mirror
 async function mirror(path, body) {
   const r = await fetch(MIRROR_URL + path, {
