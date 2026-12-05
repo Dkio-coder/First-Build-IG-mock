@@ -173,13 +173,20 @@ const TOKEN_OF = {
 }
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
 
-async function rpc(url, method, params) {
-  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
-                               body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })
-  if (!r.ok) throw new Error(`HTTP ${r.status}${r.status === 429 ? ' (rate limited)' : ''}`)
-  const j = await r.json()
-  if (j.error) throw new Error(String(j.error.message || 'error').slice(0, 60))
-  return j.result
+const pause = (ms) => new Promise((r) => setTimeout(r, ms))
+
+async function rpc(url, method, params, retries = 2) {
+  for (let attempt = 0; ; attempt++) {
+    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
+                                 body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })
+    // A keyed endpoint limits requests per second, so a burst reads as a refusal.  Wait and try again before
+    // calling the endpoint incapable -- otherwise this check reports its own impatience as a fault in the endpoint.
+    if (r.status === 429 && attempt < retries) { await pause(1200 * (attempt + 1)); continue }
+    if (!r.ok) throw new Error(`HTTP ${r.status}${r.status === 429 ? ' (rate limited)' : ''}`)
+    const j = await r.json()
+    if (j.error) throw new Error(String(j.error.message || 'error').slice(0, 60))
+    return j.result
+  }
 }
 
 async function checkOne(id, url) {
@@ -207,7 +214,13 @@ async function checkOne(id, url) {
     topics: [TRANSFER, null, recipient] }])
   try { await scan(50) } catch (e) { return `${id}: CANNOT SCAN -- ${e.message}` }
   try { await scan(2000); return `${id}: ok (scans at the finalized block, 2000 blocks)` }
-  catch (e) { return `${id}: ok but shallow -- ${e.message} over 2000 blocks` }
+  catch (e) {
+    // A 429 on the wide probe says the endpoint was busy, not that it caps the range -- the narrow scan above
+    // just succeeded against the same depth.  Calling that "shallow" would condemn an endpoint for being asked
+    // twice in quick succession, so say which it is.
+    if (/429|rate limited/i.test(e.message)) return `${id}: ok (wide scan was rate limited when checked, which may be this check's own doing)`
+    return `${id}: ok but shallow -- ${e.message} over 2000 blocks`
+  }
 }
 
 function relayerSample(id) {
@@ -221,13 +234,17 @@ async function checkRpcs() {
   const jobs = []
   for (const [id, cfg] of Object.entries(networks)) {
     const urls = cfg.rpc || []
-    if (!urls.length) { jobs.push(Promise.resolve(`${id}: no endpoint set`)); continue }
+    if (!urls.length) { jobs.push(async () => `${id}: no endpoint set`); continue }
     urls.forEach((u, i) => {
       const label = urls.length > 1 ? `${id}[${i}]` : id
-      jobs.push(checkOne(id, u).then((line) => line.replace(new RegExp('^' + id + ':'), label + ':')))
+      jobs.push(async () => (await checkOne(id, u)).replace(new RegExp('^' + id + ':'), label + ':'))
     })
   }
-  return Promise.all(jobs)
+  // One at a time, with a breath between: run together they are a burst of sixteen requests, which a keyed
+  // endpoint answers with 429 -- the check then blames the endpoint for a limit the check itself tripped.
+  const out = []
+  for (const job of jobs) { out.push(await job()); await pause(300) }
+  return out
 }
 
 // ---------------------------------------------------------------- talking to the mirror
@@ -343,14 +360,15 @@ const server = http.createServer(async (req, res) => {
 // plain 127.0.0.1 call still works locally.  This service should have no public domain -- it holds the secret.
 server.listen(PORT, () => console.log(`wallet listening on ${PORT}; mirror at ${MIRROR_URL}`))
 
-checkRpcs().then((lines) => {
+// after the watcher's first pass, not alongside it: two bursts at once is what produced the 429s
+setTimeout(() => checkRpcs().then((lines) => {
   console.log('RPC endpoints:')
   for (const line of lines) console.log('  ' + line)
   if (lines.some((l) => !/: ok\b/.test(l))) {
     console.warn('Deposits are found by scanning logs on these endpoints. While one is unwell, deposits on that')
     console.warn('chain can arrive and never be credited.')
   }
-})
+}), 8000)
 
 // Railway stops a container with SIGTERM on every redeploy.  Anything thrown on the way out left node to be killed
 // instead of exiting, which npm then reported as a failed command -- a redeploy looking like a crash in the log.

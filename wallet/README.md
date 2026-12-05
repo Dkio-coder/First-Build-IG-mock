@@ -81,6 +81,11 @@ finalized block, including Arbitrum at ~4,000 blocks back, and answers a 10,000-
 the only option tried that worked everywhere. Note that a provider's free tier is not automatically better:
 Alchemy's caps `eth_getLogs` at a range of ten blocks.
 
+A keyed endpoint usually limits requests per second as well as per day, so a burst of checks can come back 429 and
+look like a fault in the endpoint. The startup check runs one endpoint at a time, waits between them, retries a 429
+before judging, and starts after the first scan rather than alongside it -- without that it reported its own
+impatience as a broken endpoint, on all four chains at once.
+
 ### Testing an endpoint before trusting it
 
 ```bash
