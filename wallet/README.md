@@ -23,6 +23,8 @@ Set these in the service's environment (Railway: Variables):
 | `SWEEPING` | `on` to sweep deposits to the treasuries. Off by default; see below. |
 | `RPC_BASE`, `RPC_POLYGON`, `RPC_BSC`, `RPC_ARBITRUM` | your own endpoints, comma-separated for failover. Without them the keyless defaults below are used. |
 | `DEPOSIT_LOOKBACK` | how many blocks a cold start looks back. 50 by default; see below. |
+| `WATCH_INTERVAL_MS` | how often deposits are scanned for. 60000 by default. |
+| `RPC_CHECK_DEEP` | set to anything to also probe a 2000-block scan at startup (costs more requests). |
 | `PORT` | defaults to 8787 |
 
 These are read from this service's own environment and nowhere else. A `.env` file in the repository is for running
@@ -86,12 +88,19 @@ look like a fault in the endpoint. The startup check runs one endpoint at a time
 before judging, and starts after the first scan rather than alongside it -- without that it reported its own
 impatience as a broken endpoint, on all four chains at once.
 
-Give a keyed endpoint a keyless one behind it, comma-separated, so a rate-limited primary falls through instead of
-stopping deposits on that chain:
+A keyed endpoint's allowance is usually counted per second and shared across every chain on the key, so the chain
+that fails is simply whichever one went last -- it moves around, and reads like a fault on that chain when it is
+not. Give each one a keyless endpoint behind the keyed one, comma-separated, so a refusal falls through rather than
+stopping deposits there:
 
 ```
-RPC_POLYGON = https://polygon-mainnet.infura.io/v3/<key>,https://polygon-bor-rpc.publicnode.com
+RPC_BASE     = https://base-mainnet.infura.io/v3/<key>,https://base-rpc.publicnode.com
+RPC_POLYGON  = https://polygon-mainnet.infura.io/v3/<key>,https://polygon-bor-rpc.publicnode.com
+RPC_BSC      = https://bsc-mainnet.infura.io/v3/<key>,https://bsc-rpc.publicnode.com
+RPC_ARBITRUM = https://arbitrum-mainnet.infura.io/v3/<key>,https://arbitrum.gateway.tenderly.co
 ```
+
+Each of those keyless fallbacks was measured to serve the real query on its chain.
 
 Startup checks every token against its chain, which is itself a burst, and a keyed endpoint answers a burst with
 429. That refusal is waited out and retried rather than treated as fatal -- without that it became a crash loop,

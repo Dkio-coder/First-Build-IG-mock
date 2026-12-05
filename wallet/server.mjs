@@ -18,7 +18,7 @@ import { Registry } from '@dex-wallet/core'
 const PORT = Number(process.env.PORT ?? 8787)
 const MIRROR_URL = (process.env.MIRROR_URL ?? '').replace(/\/$/, '')
 const TOKEN = process.env.WALLET_TOKEN ?? ''
-const POLL_MS = Number(process.env.WATCH_INTERVAL_MS ?? 30000)
+const POLL_MS = Number(process.env.WATCH_INTERVAL_MS ?? 60000)   // a minute is soon enough for a deposit, and halves the calls
 const USERS_MS = Number(process.env.USERS_INTERVAL_MS ?? 120000)
 
 const secret = process.env.DEX_WALLET_SECRET
@@ -235,6 +235,10 @@ async function checkOne(id, url) {
     address: TOKEN_OF[id], fromBlock: '0x' + (fin - n + 1).toString(16), toBlock: '0x' + fin.toString(16),
     topics: [TRANSFER, null, recipient] }])
   try { await scan(50) } catch (e) { return `${id}: CANNOT SCAN -- ${e.message}` }
+  // The wide probe answers "can DEPOSIT_LOOKBACK be raised", which is worth knowing once rather than on every
+  // boot.  On a keyed endpoint the allowance is shared across chains and counted per second, so asking twice per
+  // chain is the difference between a quiet start and a 429 on whichever chain happens to go last.
+  if (!process.env.RPC_CHECK_DEEP) return `${id}: ok (scans at the finalized block)`
   try { await scan(2000); return `${id}: ok (scans at the finalized block, 2000 blocks)` }
   catch (e) {
     // A 429 on the wide probe says the endpoint was busy, not that it caps the range -- the narrow scan above
@@ -320,6 +324,14 @@ async function watchError(e) {
   console.error('watch:', msg)
   if (failures < 3 || Date.now() - lastReport < 600000) return
   lastReport = Date.now(); failures = 0
+  if (/429|rate limit/i.test(msg)) {
+    // Probing every endpoint now would spend more of the very allowance that just ran out.
+    console.error('deposits are not being scanned: the endpoint is rate limiting us.')
+    console.error('A keyed endpoint counts requests per second across all its chains, so this moves between them.')
+    console.error('Give each RPC_* a keyless endpoint behind the keyed one, comma-separated, so a refusal falls')
+    console.error('through instead of stopping deposits on that chain.')
+    return
+  }
   const health = await checkRpcs()
   console.error('deposits are not being scanned. Endpoint status:')
   for (const line of health) console.error('  ' + line)
