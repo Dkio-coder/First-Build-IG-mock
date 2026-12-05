@@ -41,6 +41,23 @@ MIRROR_URL=http://127.0.0.1:8080 WALLET_TOKEN=dev-token npm start
 Write down the fingerprint it prints on the first run and set `EXPECTED_FINGERPRINT` from then on, so a wrong secret
 stops the service instead of quietly handing out different addresses.
 
+## RPC endpoints
+
+Deposits are found by scanning logs (`eth_getLogs`) on each chain, so an endpoint that answers `eth_blockNumber`
+is not necessarily good enough: free ones commonly cap a log scan at 50 or 100 blocks, or rate-limit it away. A
+refused scan finds nothing, which looks exactly like no deposits having been made. The service checks each endpoint
+at startup and prints what it found, so read that before trusting it with anything:
+
+```
+RPC endpoints:
+  base: ok, logs to 500 blocks
+  arbitrum: logs capped small -- eth_getLogs is limited to 0 - 50 blocks range
+```
+
+`DEPOSIT_LOOKBACK` defaults to 50 blocks so the cold-start scan fits inside the tightest of those caps. That is only
+a couple of minutes of history: a deposit that lands while this service is down is found only if the scan still
+reaches it on the way back up. With an endpoint that allows a wide scan, raise it.
+
 ## Sweeping
 
 Swept deposits go to the treasuries built into `server.mjs`. Sweeping also needs gas, which the relayers pay, and

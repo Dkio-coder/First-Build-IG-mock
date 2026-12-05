@@ -140,6 +140,53 @@ if (!aptosIndexed) console.warn('Aptos indexer off: Aptos addresses will not be 
   console.log('')
 }
 
+// The SDK's RPC errors read "rpc[0] HTTP 429" and carry no chain name, so a failing endpoint cannot be told apart
+// from the others.  This asks each one directly -- and asks for what deposit detection actually depends on, which
+// is eth_getLogs over a range of blocks, not just a block number.  Free endpoints commonly answer the second
+// happily while capping the first at 50 or 100 blocks, which is exactly the failure that goes unnoticed.
+const TOKEN_OF = {
+  base: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+  polygon: '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359',
+  bsc: '0x55d398326f99059fF775485246999027B3197955',
+  arbitrum: '0xFd086bC7CD5C481DCC9C8598b8cd3a19dE6e3b6b',
+}
+const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
+
+async function rpc(url, method, params) {
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
+                               body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })
+  if (!r.ok) throw new Error(`HTTP ${r.status}${r.status === 429 ? ' (rate limited)' : ''}`)
+  const j = await r.json()
+  if (j.error) throw new Error(String(j.error.message || 'error').slice(0, 60))
+  return j.result
+}
+
+async function checkOne(id, url) {
+  if (!url) return `${id}: no endpoint set`
+  if (id === 'aptos') {
+    try {
+      const r = await fetch(url.replace(/\/$/, '') + '/')
+      return `${id}: ${r.ok ? 'ok' : 'HTTP ' + r.status}`
+    } catch (e) { return `${id}: unreachable` }
+  }
+  let head
+  try { head = parseInt(await rpc(url, 'eth_blockNumber', []), 16) }
+  catch (e) { return `${id}: ${e.message} (no block number)` }
+  const span = async (n) => {
+    const from = '0x' + (head - n + 1).toString(16)
+    await rpc(url, 'eth_getLogs', [{ address: TOKEN_OF[id], fromBlock: from, toBlock: '0x' + head.toString(16), topics: [TRANSFER] }])
+  }
+  try { await span(500); return `${id}: ok, logs to 500 blocks` }
+  catch (e) {
+    try { await span(50); return `${id}: logs capped small -- ${e.message}` }
+    catch (e2) { return `${id}: CANNOT SCAN LOGS -- ${e2.message}` }
+  }
+}
+
+async function checkRpcs() {
+  return Promise.all(Object.entries(networks).map(([id, cfg]) => checkOne(id, (cfg.rpc || [])[0])))
+}
+
 // ---------------------------------------------------------------- talking to the mirror
 async function mirror(path, body) {
   const r = await fetch(MIRROR_URL + path, {
@@ -181,14 +228,35 @@ async function onCredit(e) {
 await refreshUsers()
 setInterval(refreshUsers, USERS_MS)
 
+// A run of watch failures means deposits are not being seen at all, which matters more than the noise suggests --
+// so after a few in a row, say plainly which chain is at fault and what it costs, then stay quiet for ten minutes
+// rather than repeating it every poll.
+let failures = 0, lastReport = 0
+async function watchError(e) {
+  const msg = (e && e.message) || String(e)
+  failures++
+  console.error('watch:', msg)
+  if (failures < 3 || Date.now() - lastReport < 600000) return
+  lastReport = Date.now(); failures = 0
+  const health = await checkRpcs()
+  console.error('deposits are not being scanned. Endpoint status:')
+  for (const line of health) console.error('  ' + line)
+  console.error('A rate-limited or log-less endpoint means a deposit can arrive and never be credited.')
+  console.error('Set RPC_BASE / RPC_POLYGON / RPC_BSC / RPC_ARBITRUM to endpoints that allow eth_getLogs')
+  console.error('(each takes a comma-separated list, tried in order).')
+}
+
 // On a cold start the scan looks back this many blocks, so deposits that landed while this was down are still
 // found; anything already credited is turned away by the mirror's ledger, so re-reading them costs nothing.
+// It defaults low because free endpoints refuse a wide range -- 50 and 100 blocks are common caps, and a refused
+// scan finds nothing at all.  With an endpoint that allows a wide eth_getLogs, raise DEPOSIT_LOOKBACK: a deposit
+// that lands while this service is down is only found if the scan reaches back far enough to see it.
 const stop = await kit.watch({
   userIds: () => userIds,
   intervalMs: POLL_MS,
-  depositLookback: BigInt(process.env.DEPOSIT_LOOKBACK ?? 5000),
+  depositLookback: BigInt(process.env.DEPOSIT_LOOKBACK ?? 50),
   onDeposit: onCredit,
-  onError: (e) => console.error('watch:', e?.message ?? e),
+  onError: watchError,
 })
 
 // ---------------------------------------------------------------- the small API the mirror calls
@@ -232,6 +300,27 @@ const server = http.createServer(async (req, res) => {
 // plain 127.0.0.1 call still works locally.  This service should have no public domain -- it holds the secret.
 server.listen(PORT, () => console.log(`wallet listening on ${PORT}; mirror at ${MIRROR_URL}`))
 
-const shutdown = () => { try { stop?.() } catch {} ; kit.destroy(); server.close(); process.exit(0) }
-process.on('SIGINT', shutdown)
-process.on('SIGTERM', shutdown)
+checkRpcs().then((lines) => {
+  console.log('RPC endpoints:')
+  for (const line of lines) console.log('  ' + line)
+  if (lines.some((l) => !/: ok /.test(l))) {
+    console.warn('Deposits are found by scanning logs on these endpoints. While one is unwell, deposits on that')
+    console.warn('chain can arrive and never be credited.')
+  }
+})
+
+// Railway stops a container with SIGTERM on every redeploy.  Anything thrown on the way out left node to be killed
+// instead of exiting, which npm then reported as a failed command -- a redeploy looking like a crash in the log.
+let stopping = false
+function shutdown(sig) {
+  if (stopping) return
+  stopping = true
+  console.log(`${sig}: shutting down`)
+  try { stop?.() } catch (e) { /* already stopped */ }
+  try { kit.destroy() } catch (e) { /* nothing to release */ }
+  try { server.close() } catch (e) { /* not listening */ }
+  setTimeout(() => process.exit(0), 50).unref()
+  process.exit(0)
+}
+process.on('SIGINT', () => shutdown('SIGINT'))
+process.on('SIGTERM', () => shutdown('SIGTERM'))
