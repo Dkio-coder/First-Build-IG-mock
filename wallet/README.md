@@ -54,19 +54,22 @@ RPC endpoints:
   arbitrum: logs capped small -- eth_getLogs is limited to 0 - 50 blocks range
 ```
 
-The defaults are keyless endpoints measured to serve log scans, and they are not the obvious ones --
-`mainnet.base.org` refused a ten-block scan, `arb1.arbitrum.io` gave no answer, `bsc-dataseed.bnbchain.org` served
-no logs at all. What was measured:
+What an endpoint has to serve is narrower and harder than it looks. The scan ends at each chain's **finalized**
+block, not its head, and on Base and Arbitrum finalized trails the head by around 4,000-5,000 blocks -- so the query
+is a historical one, and endpoints that serve recent blocks happily refuse it as an "archive request". It also
+filters to the addresses being watched, which makes it far narrower than a plain scan of a token's transfers. An
+endpoint must be tested with both of those or the test passes while the real scan fails.
 
-| chain | default endpoint | log scan |
+Measured against exactly that query:
+
+| chain | default endpoint | result |
 |---|---|---|
-| base | `base-rpc.publicnode.com` | 2000+ blocks |
-| polygon | `polygon-bor-rpc.publicnode.com` | 500 blocks |
-| bsc | `bsc-rpc.publicnode.com` | 100 blocks |
-| arbitrum | `arbitrum-one-rpc.publicnode.com` | 100 blocks |
+| base | `base-rpc.publicnode.com` | works |
+| polygon | `polygon-bor-rpc.publicnode.com`, then `polygon.gateway.tenderly.co` | works |
+| bsc | `bsc-rpc.publicnode.com` | works |
+| arbitrum | `arbitrum.gateway.tenderly.co`, then `arbitrum-one-rpc.publicnode.com` | publicnode refuses it; tenderly serves it |
 
-Note that a provider's free tier is not automatically better: Alchemy's free tier caps `eth_getLogs` at a range of
-ten blocks, which is narrower than any of the above. A wide lookback needs a paid endpoint.
+Note that a provider's free tier is not automatically better: Alchemy's caps `eth_getLogs` at a range of ten blocks.
 
 `DEPOSIT_LOOKBACK` defaults to 50 blocks so the cold-start scan fits inside the tightest of those caps. That is only
 a couple of minutes of history: a deposit that lands while this service is down is found only if the scan still

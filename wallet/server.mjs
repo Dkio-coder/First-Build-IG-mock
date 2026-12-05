@@ -68,9 +68,9 @@ function noteCoverage(...args) {
 // tried in order.
 const networks = {
   base: { rpc: (process.env.RPC_BASE ?? 'https://base-rpc.publicnode.com').split(',') },
-  polygon: { rpc: (process.env.RPC_POLYGON ?? 'https://polygon-bor-rpc.publicnode.com').split(',') },
+  polygon: { rpc: (process.env.RPC_POLYGON ?? 'https://polygon-bor-rpc.publicnode.com,https://polygon.gateway.tenderly.co').split(',') },
   bsc: { rpc: (process.env.RPC_BSC ?? 'https://bsc-rpc.publicnode.com').split(',') },
-  arbitrum: { rpc: (process.env.RPC_ARBITRUM ?? 'https://arbitrum-one-rpc.publicnode.com').split(',') },
+  arbitrum: { rpc: (process.env.RPC_ARBITRUM ?? 'https://arbitrum.gateway.tenderly.co,https://arbitrum-one-rpc.publicnode.com').split(',') },
   aptos: { rpc: (process.env.RPC_APTOS ?? 'https://api.mainnet.aptoslabs.com/v1').split(',') },
 }
 
@@ -174,18 +174,29 @@ async function checkOne(id, url) {
       return `${id}: ${r.ok ? 'ok' : 'HTTP ' + r.status}`
     } catch (e) { return `${id}: unreachable` }
   }
-  let head
-  try { head = parseInt(await rpc(url, 'eth_blockNumber', []), 16) }
-  catch (e) { return `${id}: ${e.message} (no block number)` }
-  const span = async (n) => {
-    const from = '0x' + (head - n + 1).toString(16)
-    await rpc(url, 'eth_getLogs', [{ address: TOKEN_OF[id], fromBlock: from, toBlock: '0x' + head.toString(16), topics: [TRANSFER] }])
-  }
-  try { await span(500); return `${id}: ok, logs to 500 blocks` }
-  catch (e) {
-    try { await span(50); return `${id}: logs capped small -- ${e.message}` }
-    catch (e2) { return `${id}: CANNOT SCAN LOGS -- ${e2.message}` }
-  }
+  // The scan ends at the FINALIZED block, not the head, and filters to the addresses being watched.  Both matter:
+  // on Base and Arbitrum finalized trails the head by thousands of blocks, so the query is a historical one that
+  // some endpoints refuse as "archive", while a query without the recipient filter is far broader than the real
+  // one and gets refused for returning too much.  Asking anything easier than the real question passes endpoints
+  // that then fail in service -- which is exactly what happened here.
+  let fin
+  try {
+    const b = await rpc(url, 'eth_getBlockByNumber', ['finalized', false])
+    if (!b) return `${id}: no finalized block`
+    fin = parseInt(b.number, 16)
+  } catch (e) { return `${id}: ${e.message} (no finalized block)` }
+  const recipient = '0x000000000000000000000000' + relayerSample(id)
+  const scan = async (n) => rpc(url, 'eth_getLogs', [{
+    address: TOKEN_OF[id], fromBlock: '0x' + (fin - n + 1).toString(16), toBlock: '0x' + fin.toString(16),
+    topics: [TRANSFER, null, recipient] }])
+  try { await scan(50) } catch (e) { return `${id}: CANNOT SCAN -- ${e.message}` }
+  try { await scan(2000); return `${id}: ok (scans at the finalized block, 2000 blocks)` }
+  catch (e) { return `${id}: ok but shallow -- ${e.message} over 2000 blocks` }
+}
+
+function relayerSample(id) {
+  const a = kit.getRelayerAddresses().evm || '0x0000000000000000000000000000000000000000'
+  return a.replace(/^0x/, '').toLowerCase()
 }
 
 async function checkRpcs() {
@@ -308,7 +319,7 @@ server.listen(PORT, () => console.log(`wallet listening on ${PORT}; mirror at ${
 checkRpcs().then((lines) => {
   console.log('RPC endpoints:')
   for (const line of lines) console.log('  ' + line)
-  if (lines.some((l) => !/: ok /.test(l))) {
+  if (lines.some((l) => !/: ok\b/.test(l))) {
     console.warn('Deposits are found by scanning logs on these endpoints. While one is unwell, deposits on that')
     console.warn('chain can arrive and never be credited.')
   }
