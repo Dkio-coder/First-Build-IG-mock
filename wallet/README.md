@@ -54,6 +54,20 @@ RPC endpoints:
   arbitrum: logs capped small -- eth_getLogs is limited to 0 - 50 blocks range
 ```
 
+The defaults are keyless endpoints measured to serve log scans, and they are not the obvious ones --
+`mainnet.base.org` refused a ten-block scan, `arb1.arbitrum.io` gave no answer, `bsc-dataseed.bnbchain.org` served
+no logs at all. What was measured:
+
+| chain | default endpoint | log scan |
+|---|---|---|
+| base | `base-rpc.publicnode.com` | 2000+ blocks |
+| polygon | `polygon-bor-rpc.publicnode.com` | 500 blocks |
+| bsc | `bsc-rpc.publicnode.com` | 100 blocks |
+| arbitrum | `arbitrum-one-rpc.publicnode.com` | 100 blocks |
+
+Note that a provider's free tier is not automatically better: Alchemy's free tier caps `eth_getLogs` at a range of
+ten blocks, which is narrower than any of the above. A wide lookback needs a paid endpoint.
+
 `DEPOSIT_LOOKBACK` defaults to 50 blocks so the cold-start scan fits inside the tightest of those caps. That is only
 a couple of minutes of history: a deposit that lands while this service is down is found only if the scan still
 reaches it on the way back up. With an endpoint that allows a wide scan, raise it.

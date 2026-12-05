@@ -61,11 +61,16 @@ function noteCoverage(...args) {
   }
 }
 
+// The defaults are the keyless endpoints that were measured to actually serve eth_getLogs, which is what deposit
+// detection depends on -- not simply the best known public node.  The widely-quoted ones do not: mainnet.base.org
+// refused a ten-block scan outright, arb1.arbitrum.io gave no answer at all, and bsc-dataseed served no logs.
+// Measured ranges: base 2000+ blocks, polygon 500, bsc 100, arbitrum 100.  Each takes a comma-separated list,
+// tried in order.
 const networks = {
-  base: { rpc: (process.env.RPC_BASE ?? 'https://mainnet.base.org').split(',') },
+  base: { rpc: (process.env.RPC_BASE ?? 'https://base-rpc.publicnode.com').split(',') },
   polygon: { rpc: (process.env.RPC_POLYGON ?? 'https://polygon-bor-rpc.publicnode.com').split(',') },
-  bsc: { rpc: (process.env.RPC_BSC ?? 'https://bsc-dataseed.bnbchain.org').split(',') },
-  arbitrum: { rpc: (process.env.RPC_ARBITRUM ?? 'https://arb1.arbitrum.io/rpc').split(',') },
+  bsc: { rpc: (process.env.RPC_BSC ?? 'https://bsc-rpc.publicnode.com').split(',') },
+  arbitrum: { rpc: (process.env.RPC_ARBITRUM ?? 'https://arbitrum-one-rpc.publicnode.com').split(',') },
   aptos: { rpc: (process.env.RPC_APTOS ?? 'https://api.mainnet.aptoslabs.com/v1').split(',') },
 }
 
