@@ -1,0 +1,38 @@
+# Deposit wallet (separate service)
+
+The deposit addresses the mirror shows come from here, not from the mirror itself: the `@dex-wallet` SDK is Node
+only, and the master secret belongs in a process of its own. This service holds it; the mirror never sees it.
+
+It does two things:
+
+* answers `GET /addresses?user=<account id>` with that account's deposit addresses, derived from the secret;
+* watches those accounts and, when a deposit is final, posts it to the mirror, which credits the Live account.
+
+## Running it
+
+Set these in the service's environment (Railway: Variables):
+
+| Variable | What it is |
+|---|---|
+| `DEX_WALLET_SECRET` | the master secret. **Paste it into Railway's own variable editor, nowhere else.** |
+| `MIRROR_URL` | where the mirror is reachable, e.g. `http://ig-mirror.railway.internal:8080` |
+| `WALLET_TOKEN` | any long random string; set the *same* value on the mirror |
+| `EXPECTED_FINGERPRINT` | optional; the service refuses to start if a different secret is loaded |
+| `APTOS_API_KEY` | optional; an Aptos Labs key for the Aptos RPC |
+| `TREASURY_EVM`, `TREASURY_APTOS` | optional; sweeps go here. Without them nothing is swept. |
+| `PORT` | defaults to 8787 |
+
+On the mirror set `WALLET_URL` (this service's private address) and the same `WALLET_TOKEN`. With either missing the
+mirror simply offers no crypto deposits.
+
+Locally:
+
+```bash
+cd wallet && npm install
+read -rs DEX_WALLET_SECRET && export DEX_WALLET_SECRET   # nothing echoes; press Enter
+echo ${#DEX_WALLET_SECRET}                               # 66 for a 0x key -- the length only
+MIRROR_URL=http://127.0.0.1:8080 WALLET_TOKEN=dev-token npm start
+```
+
+Write down the fingerprint it prints on the first run and set `EXPECTED_FINGERPRINT` from then on, so a wrong secret
+stops the service instead of quietly handing out different addresses.

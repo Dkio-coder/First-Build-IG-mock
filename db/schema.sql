@@ -240,6 +240,21 @@ create table if not exists support_messages (
 );
 create index if not exists support_messages_user_idx on support_messages (user_id, id);
 
+-- Crypto deposits credited to a Live account.  credit_id is whatever the wallet SDK calls the event (the sweep
+-- transaction hash, or network:txHash:eventIndex when crediting per deposit) and is the primary key, so the same
+-- event arriving twice -- a retry, a restart, a duplicate webhook -- can only ever be written once.  The account is
+-- topped up in the same transaction as the insert, and only when the insert actually happened.
+create table if not exists crypto_credits (
+  credit_id  text primary key,
+  user_id    uuid not null references users(id) on delete cascade,
+  asset_id   text not null,
+  amount     numeric(78,0) not null,          -- base units, as the chain reports them
+  decimals   int not null,
+  usd        numeric(18,2) not null,          -- what was added to the Live account
+  created_at timestamptz not null default now()
+);
+create index if not exists crypto_credits_user_idx on crypto_credits (user_id, created_at desc);
+
 -- ------------------------------------------------------------------------------------------------ helpers
 create or replace function touch_updated_at() returns trigger language plpgsql set search_path = trading, public as $$
 begin new.updated_at = now(); return new; end $$;

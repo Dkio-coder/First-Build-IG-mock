@@ -430,6 +430,51 @@ def support_thread(user_id, limit=50):
     return [(r[0], r[1], r[2]) for r in reversed(rows)]
 
 
+def user_ids():
+    """every account id, for the wallet process to watch for deposits"""
+    if not enabled() or _state['ok'] is False:
+        return []
+    if not _read['lock'].acquire(timeout=5.0):
+        return []
+    try:
+        rows = _reader().execute('select id from trading.users').fetchall()
+    except Exception:
+        _read['conn'] = None
+        return []
+    finally:
+        _read['lock'].release()
+    return [str(r[0]) for r in rows]
+
+
+def crypto_credit_add(credit_id, user_id, asset_id, amount, decimals, usd):
+    """Record a crypto deposit against an account, exactly once.  -> True if this is the first time this credit_id has
+    been seen (so the caller should add the money), False if it was already recorded or the database is unavailable.
+    The insert is the lock: two deliveries of the same event cannot both come back True."""
+    if not enabled():
+        return False
+    row = _fetchone('insert into trading.crypto_credits (credit_id, user_id, asset_id, amount, decimals, usd) '
+                    'values (%s, %s, %s, %s, %s, %s) on conflict (credit_id) do nothing returning credit_id',
+                    (credit_id, user_id, asset_id, str(amount), decimals, usd))
+    return bool(row)
+
+
+def crypto_credits(user_id, limit=20):
+    """this account's crypto deposits, newest first: [(asset_id, amount, decimals, usd, at)]"""
+    if not enabled() or _state['ok'] is False:
+        return []
+    if not _read['lock'].acquire(timeout=5.0):
+        return []
+    try:
+        rows = _reader().execute('select asset_id, amount, decimals, usd, created_at from trading.crypto_credits '
+                                 'where user_id = %s order by created_at desc limit %s', (user_id, limit)).fetchall()
+    except Exception:
+        _read['conn'] = None
+        return []
+    finally:
+        _read['lock'].release()
+    return [(r[0], int(r[1]), r[2], float(r[3]), r[4]) for r in rows]
+
+
 def email_otp_put(user_id, code_hash, new_email, ttl=600):
     """queue the one-time code just emailed to the account's current address, replacing any earlier pending one"""
     if not enabled():

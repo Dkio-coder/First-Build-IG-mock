@@ -558,6 +558,101 @@ SUPPORT_REPLY = ("Thanks for getting in touch. Your message has been passed to t
                  "%s. This is an internal training demo, so please don't send real account details.")
 
 
+# ---------------------------------------------------------------------------------------- crypto deposits
+# The deposit addresses come from a separate Node process running the @dex-wallet SDK (the SDK is Node only, and the
+# master secret belongs in a process of its own -- it is never here).  This mirror only ever talks to it over the
+# private network, and only server-side: WALLET_URL is where it listens, WALLET_TOKEN is the shared word they both
+# know.  With neither set nothing below answers, so a deployment that has not been given a wallet simply has no
+# crypto deposits rather than a broken page.
+WALLET_URL = (os.environ.get('WALLET_URL') or '').rstrip('/')
+WALLET_TOKEN = os.environ.get('WALLET_TOKEN') or ''
+# What a deposit of one whole token is worth: these are dollar stablecoins, so one for one.
+CRYPTO_ASSETS = {'bsc:USDT': ('USDT', 'BNB Chain', 'evm'), 'base:USDC': ('USDC', 'Base', 'evm'),
+                 'aptos:USDT': ('USDT', 'Aptos', 'aptos'), 'polygon:USDC': ('USDC', 'Polygon', 'evm'),
+                 'arbitrum:USDT': ('USDT', 'Arbitrum', 'evm'), 'aptos:USDC': ('USDC', 'Aptos', 'aptos')}
+MIN_DEPOSIT_USD = 50
+
+
+def _wallet_get(path):
+    """ask the wallet process something, server-side.  -> parsed JSON, or None if it is not configured or not well"""
+    if not WALLET_URL or not WALLET_TOKEN:
+        return None
+    import urllib.request, urllib.error
+    req = urllib.request.Request(WALLET_URL + path, headers={'X-Wallet-Token': WALLET_TOKEN,
+                                                             'User-Agent': 'ig-mirror/1.0'})
+    try:
+        with urllib.request.urlopen(req, timeout=12) as r:
+            return json.loads(r.read() or b'{}')
+    except Exception:
+        return None
+
+
+def _deposit_address(handler):
+    """the address this account should send a given asset to.  Derived by the wallet process from the account's own
+    id, so it is the same address every time and needs nothing stored here."""
+    uid = _logged_in_uid()
+    if uid is None:
+        return _send_json(handler, {'message': 'You need to be logged in to do that.'}, status=401)
+    asset = (urlparse(handler.path).query and __import__('urllib.parse', fromlist=['parse_qs']).parse_qs(urlparse(handler.path).query).get('asset', [''])[0]) or ''
+    if asset not in CRYPTO_ASSETS:
+        return _send_json(handler, {'ok': False, 'message': 'Unknown asset.'})
+    if not WALLET_URL:
+        return _send_json(handler, {'ok': False, 'message': 'Crypto deposits are not switched on for this site yet.'})
+    out = _wallet_get('/addresses?user=' + __import__('urllib.parse', fromlist=['quote']).quote(uid, safe=''))
+    addrs = (out or {}).get('addresses') or {}
+    family = CRYPTO_ASSETS[asset][2]
+    if asset not in ((out or {}).get('assets') or []):
+        # the wallet cannot see deposits on that chain with what it has (Aptos needs an indexer), so money sent
+        # there would arrive and never be credited: better to say so than to hand out the address
+        return _send_json(handler, {'ok': False, 'message': 'This network is not available for deposits at the moment. Please use another one.'})
+    if not addrs.get(family):
+        return _send_json(handler, {'ok': False, 'message': 'That address could not be prepared just now. Try again shortly.'})
+    sym, net, _ = CRYPTO_ASSETS[asset]
+    return _send_json(handler, {'ok': True, 'asset': asset, 'symbol': sym, 'network': net,
+                                'address': addrs[family], 'minimumUsd': MIN_DEPOSIT_USD})
+
+
+def _deposit_assets(handler):
+    """which of the crypto assets this site can actually take a deposit in right now"""
+    if _logged_in_uid() is None:
+        return _send_json(handler, {'message': 'You need to be logged in to do that.'}, status=401)
+    if not WALLET_URL:
+        return _send_json(handler, {'enabled': False, 'assets': [], 'minimumUsd': MIN_DEPOSIT_USD})
+    out = _wallet_get('/addresses?user=' + __import__('urllib.parse', fromlist=['quote']).quote(_logged_in_uid(), safe='')) or {}
+    usable = [a for a in (out.get('assets') or []) if a in CRYPTO_ASSETS]
+    return _send_json(handler, {'enabled': bool(usable), 'minimumUsd': MIN_DEPOSIT_USD,
+                                'assets': [{'id': a, 'symbol': CRYPTO_ASSETS[a][0], 'network': CRYPTO_ASSETS[a][1]} for a in usable]})
+
+
+def _deposit_credit(handler):
+    """called by the wallet process when a deposit is final.  The ledger insert is what makes this exactly once:
+    the same event delivered twice only adds the money the first time (store.crypto_credit_add)."""
+    if not WALLET_TOKEN or handler.headers.get('X-Wallet-Token') != WALLET_TOKEN:
+        return _send_json(handler, {'message': 'no'}, status=403)
+    j = _read_json_body(handler)
+    credit_id, uid, asset = str(j.get('creditId') or ''), str(j.get('userId') or ''), str(j.get('assetId') or '')
+    try:
+        amount, decimals = int(str(j.get('amount'))), int(j.get('decimals'))
+    except (TypeError, ValueError):
+        return _send_json(handler, {'ok': False, 'message': 'bad amount'}, status=400)
+    if not credit_id or asset not in CRYPTO_ASSETS or not auth.get_user(uid):
+        return _send_json(handler, {'ok': False, 'message': 'bad credit'}, status=400)
+    usd = round(amount / (10 ** decimals), 2)        # dollar stablecoins, one for one
+    import store, tradesvc
+    if not store.crypto_credit_add(credit_id, uid, asset, amount, decimals, usd):
+        return _send_json(handler, {'ok': True, 'already': True})      # seen before: the money is already on
+    tradesvc.deposit(tradesvc.key(auth.sid_for_user(uid), 'live'), usd)
+    return _send_json(handler, {'ok': True, 'credited': usd})
+
+
+def _deposit_users(handler):
+    """the accounts the wallet process should watch for deposits"""
+    if not WALLET_TOKEN or handler.headers.get('X-Wallet-Token') != WALLET_TOKEN:
+        return _send_json(handler, {'message': 'no'}, status=403)
+    import store
+    return _send_json(handler, {'users': store.user_ids()})
+
+
 def _support(handler, method):
     """MyIG's help panel: what a client writes is kept with their account and passed to the helpdesk by email
     (welcome.send_support).  The panel is the page IG's own chat loader falls back to when its provider cannot be
@@ -1253,6 +1348,12 @@ def respond(handler, method):
     _CTX.tz = __import__('urllib.parse', fromlist=['unquote']).unquote(_tm.group(1)) if _tm else None
     _CTX.referer = handler.headers.get('Referer') or ''
     _CTX.origin = _public_origin(handler)
+    # the wallet process speaks to these, not a browser: they carry a shared token instead of a session, so they are
+    # answered here, before the check further down that turns away anything under /_mirror/ without a login
+    if path == '/_mirror/deposit/credit' and method == 'POST':
+        return _deposit_credit(handler)
+    if path == '/_mirror/deposit/users' and method == 'GET':
+        return _deposit_users(handler)
     if path == '/_mirror/debug/platform-log' and method == 'GET':        # temporary: what the platform asked for, and what it got
         if _logged_in_uid() is None:
             return _send_json(handler, {'message': 'You need to be logged in to do that.'}, status=401)
@@ -1324,6 +1425,10 @@ def respond(handler, method):
             pass
         handler.send_response(204); handler.send_header('Cache-Control', 'no-store'); handler.end_headers()
         return True
+    if path == '/_mirror/deposit/address' and method == 'GET':
+        return _deposit_address(handler)
+    if path == '/_mirror/deposit/assets' and method == 'GET':
+        return _deposit_assets(handler)
     if path == '/_mirror/support' and method in ('GET', 'POST'):
         return _support(handler, method)
     if path == '/_mirror/prices' and method in ('GET', 'POST'):
