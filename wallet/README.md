@@ -126,6 +126,11 @@ requests, so a wider lookback costs a few more requests on startup and nothing a
 
 ## Sweeping
 
+**It is off unless you set `SWEEPING=on`, and even then it will not start with empty relayers.** A sweep is a
+transaction the relayer pays for; with no gas every pass reads every account's balance on every chain, fails, and
+on a shared RPC allowance takes the deposit scan down with it. Deposits matter more than sweeping, so the service
+checks the relayer balances at startup and stays off if none of them hold gas, saying so.
+
 **It is off unless you set `SWEEPING=on`.** Sweeping reads every watched address's balance on every pass, on every
 chain -- by far the heaviest thing this service asks of an RPC endpoint -- and none of it can succeed until the
 relayers hold gas, because a sweep is a transaction somebody has to pay for. Leaving it on while they are empty

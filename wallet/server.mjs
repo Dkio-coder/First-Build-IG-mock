@@ -95,7 +95,7 @@ console.log('Starting wallet kit (checking the token registry against each chain
 // burst with 429.  Treating that as fatal turned a momentary limit into a crash loop: the process exited, the
 // platform restarted it, and it hit the same limit again, five times over.  A refusal that is the endpoint being
 // busy is worth waiting out; one that says the token itself is wrong is not, and still stops the service.
-const TRANSIENT = /429|rate limit|timed out|unreachable|socket|ECONN|batch response missing an id|HTTP 5\d\d/i
+const TRANSIENT = /429|rate limit|timed out|unreachable|socket|ECONN|internal error|batch response missing an id|HTTP 5\d\d/i
 
 async function startKit() {
   const tries = Number(process.env.START_RETRIES ?? 5)
@@ -162,10 +162,35 @@ console.log('Kit ready. Fingerprint:', kit.fingerprint())
 // relayers hold gas, because a sweep is a transaction somebody has to pay for.  So it stays off until asked for:
 // deposits are still credited either way (that is the deposit scan, not the sweep), the money simply stays in the
 // per-account addresses until it is swept.  Turn it on with SWEEPING=on once the relayers are funded.
-const sweepingOn = (process.env.SWEEPING ?? 'off').toLowerCase() === 'on'
+let sweepingOn = (process.env.SWEEPING ?? 'off').toLowerCase() === 'on'
+
+// Asked to sweep, check first that it could possibly work.  A sweep is a transaction the relayer pays for, so with
+// empty relayers every pass reads every account's balance on every chain, fails, and logs it -- and that load is
+// enough on a shared allowance to take the deposit scan down with it.  Deposits matter more than sweeping, so an
+// unfunded sweep is refused rather than allowed to cost them.
+if (sweepingOn) {
+  try {
+    const health = await kit.getRelayerHealth()
+    const funded = health.filter((r) => BigInt(r.gasBalance ?? 0) > 0n).map((r) => r.networkId)
+    const empty = health.filter((r) => BigInt(r.gasBalance ?? 0) === 0n).map((r) => r.networkId)
+    if (!funded.length) {
+      sweepingOn = false
+      console.warn('SWEEPING=on, but every relayer holds no gas, so no sweep could succeed. Leaving sweeping off:')
+      console.warn('trying anyway reads every balance on every pass and costs the deposit scan its requests.')
+      console.warn('Fund the relayers below, then redeploy.')
+    } else if (empty.length) {
+      console.warn(`sweeping on; relayers funded on ${funded.join(', ')}, empty on ${empty.join(', ')}`)
+    } else {
+      console.log('Sweeping is on; every relayer holds gas.')
+    }
+  } catch (e) {
+    console.warn('could not read relayer balances:', e?.message ?? e)
+  }
+}
+
 if (!sweepingOn) {
   try { kit.setSweeping('off') } catch (e) { console.warn('could not turn sweeping off:', e?.message ?? e) }
-  console.log('Sweeping is off (set SWEEPING=on once the relayers below hold gas). Deposits are still credited.')
+  console.log('Sweeping is off. Deposits are still credited.')
 }
 if (!Object.keys(treasury).length) console.warn('No treasury set: deposits will not be swept.')
 if (!aptosIndexed) console.warn('Aptos indexer off: Aptos addresses will not be offered.')
