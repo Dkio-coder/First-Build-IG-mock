@@ -58,6 +58,22 @@ FX_RE = re.compile(r'^CS\.D\.([A-Z]{3})([A-Z]{3})\.')
 # Twelve Data (optional, needs a key).  Verified on the FREE "Basic" plan: gold spot, major FX pairs, US stocks, crypto.
 # NOT on the free plan (need Grow/Pro): indices (NDX, SPX, DJI, FTSE ...), silver, WTI/Brent oil.  Do not map them here until the plan allows it.
 TWELVE_MAP = {'CFDGOLD': 'XAU/USD', 'SUNGOLD': 'XAU/USD'}
+
+# Commodities, from the public futures quotes.  Nothing else here could price them: the keyed plan in use answers only
+# XAU/USD and refuses silver, platinum, palladium and oil ("available starting with the Grow plan"), which is why the
+# platform's Commodities list had one market in it -- everything without a price is hidden from the lists.
+# The multiplier puts each one in the unit IG quotes it in; the recorded decimalPlacesFactor for each market agrees
+# with these (silver 1, platinum 1, palladium 2, copper 1, oil 1, gas 0).
+YAHOO_MAP = {
+    'CFDSILVER': ('SI=F', 100.0),      # spot silver, quoted in US cents an ounce
+    'MT.D.PL':   ('PL=F', 1.0),        # platinum, in dollars
+    'MT.D.PA':   ('PA=F', 1.0),        # palladium, in dollars
+    'CC.D.HG':   ('HG=F', 100.0),      # high grade copper, in cents a pound
+    'CS.D.COPPER': ('HG=F', 100.0),
+    'CC.D.CL':   ('CL=F', 100.0),      # US crude, in cents a barrel
+    'CC.D.LCO':  ('BZ=F', 100.0),      # Brent crude
+    'CC.D.NG':   ('NG=F', 100.0),      # US natural gas
+}
 TWELVE_FX = {'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD', 'USDCHF', 'NZDUSD'}     # real-time majors; other pairs stay on the daily ECB rate
 
 def classify(epic):
@@ -74,6 +90,9 @@ def classify(epic):
         for frag, sym in TWELVE_MAP.items():
             if frag in epic:
                 return ('twelve', sym)
+    for frag, (sym, mult) in YAHOO_MAP.items():
+        if frag in epic:
+            return ('yahoo', (sym, mult))
     if os.environ.get('FINNHUB_KEY'):
         m = SHARE_RE.match(epic)           # US-listed share CFDs, e.g. UA.D.AAPL.CASH.IP -> AAPL (names with a US suffix are unlisted: skipped)
         if m:
@@ -163,6 +182,40 @@ PROXY_RULES = [(r'US Tech 100', 'QQQ'), (r'US 500', 'SPY'), (r'Wall Street', 'DI
                (r'Copper', 'CPER'), (r'Platinum', 'PPLT'), (r'Palladium', 'PALL')]
 
 
+def _yahoo_one(sym):
+    """last price and the day's move for one futures symbol, or None.  No key; cached, so a market being looked at
+    repeatedly is one request a minute."""
+    def fetch():
+        try:
+            d = _get('https://query1.finance.yahoo.com/v8/finance/chart/' + urllib.parse.quote(sym) + '?interval=1d&range=1d', timeout=10)
+            m = (((d or {}).get('chart') or {}).get('result') or [{}])[0].get('meta') or {}
+            p = m.get('regularMarketPrice')
+            prev = m.get('chartPreviousClose') or m.get('previousClose') or m.get('regularMarketPreviousClose')
+            if p is None:
+                return None
+            p = float(p)
+            prev = float(prev) if prev else p
+            return {'price': p, 'change': p - prev, 'pct': (100.0 * (p - prev) / prev) if prev else 0.0}
+        except Exception:
+            return None
+    return _cached('yh:' + sym, 60, fetch)
+
+
+def _yahoo(symbols):
+    """{symbol: {price, change, pct}} -- fetched in parallel so one slow market does not hold up a whole list"""
+    out, threads = {}, []
+    def work(sym):
+        got = _yahoo_one(sym)
+        if got:
+            out[sym] = got
+    for sym in sorted(set(symbols)):
+        t = threading.Thread(target=work, args=(sym,), daemon=True)
+        t.start(); threads.append(t)
+    for t in threads:
+        t.join(timeout=11)
+    return out
+
+
 def proxy_for(name):
     """the ETF ticker that stands in for a market of this name, or None"""
     for rx, ticker in PROXY_RULES:
@@ -226,6 +279,16 @@ def quotes(epics):
                     a, _, b = c[1].partition('/'); pair = (a, b) if a in CCY and b in CCY else None
                     out[e] = _row(float(q['close']), change=float(q.get('change') or 0), change_pct=float(q.get('percent_change') or 0),
                                   spread=0.0002 if pair else 0.0004, pair=pair)
+                except Exception:
+                    pass
+    yh = [c[1][0] for c in plan.values() if c and c[0] == 'yahoo']
+    if yh:
+        data = _yahoo(yh)
+        for e, c in plan.items():
+            if c and c[0] == 'yahoo' and c[1][0] in data:
+                q = data[c[1][0]]; mult = c[1][1]
+                try:
+                    out[e] = _row(q['price'] * mult, change=q['change'] * mult, change_pct=q['pct'], spread=0.0008)
                 except Exception:
                     pass
     fh = [c[1] for c in plan.values() if c and c[0] == 'finnhub']

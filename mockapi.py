@@ -653,6 +653,41 @@ def _deposit_users(handler):
     return _send_json(handler, {'users': store.user_ids()})
 
 
+# ---------------------------------------------------------------------------------------- feature flags
+# The platform asks Optimizely which of its features are switched on.  That request used to leave the mirror, so it
+# failed, and the SDK then reports every flag as off -- which is why the platform's Help panel drew nothing at all:
+# panel-tab-help-support renders its iframe only when enable_intercom_wtp is on.  The SDK now asks for this instead
+# (see site/web-platform/assets/optimizely-sdk-*.js).  Only the flags named in FLAGS_ON are on; the rest are reported
+# off, which is what the platform has been assuming anyway, so nothing is switched on here by accident.
+FLAGS_ON = ('enable_intercom_wtp',)
+FLAG_KEYS = ('apac_discoverai_switcher', 'caa_show_client_sentiment', 'caa_show_expert_analysis',
+             'caa_show_market_data', 'caa_show_screener', 'crypto_transfer_receive_enabled',
+             'crypto_transfer_send_below_minimum', 'crypto_transfer_send_enabled', 'enable_intercom_wtp',
+             'pro_client_ex_ante_costs_and_charges', 'uk_crypto_asset_delisting', 'wtp_notifications_enabled',
+             'wtp_tweets_enabled')
+
+
+def _flag_datafile(handler, path):
+    """an Optimizely datafile of our own: every flag the platform reads, rolled out to everyone, on or off per
+    FLAGS_ON.  Checked against the real SDK, which validates the shape and refuses a malformed one."""
+    key = re.sub(r'\.json$', '', path.rsplit('/', 1)[-1])[:64] or 'mirror'
+    flags, rollouts = [], []
+    for n, k in enumerate(FLAG_KEYS, start=1):
+        rid, eid, vid = 'ro%d' % n, 'rx%d' % n, 'rv%d' % n
+        rollouts.append({'id': rid, 'experiments': [{
+            'id': eid, 'key': 'rollout-' + k, 'status': 'Running', 'layerId': rid,
+            'audienceIds': [], 'audienceConditions': [],
+            'variations': [{'id': vid, 'key': 'on', 'featureEnabled': k in FLAGS_ON, 'variables': []}],
+            'trafficAllocation': [{'entityId': vid, 'endOfRange': 10000}], 'forcedVariations': {}}]})
+        flags.append({'id': 'f%d' % n, 'key': k, 'rolloutId': rid, 'experimentIds': [], 'variables': []})
+    return _send_json(handler, {
+        'version': '4', 'accountId': '0', 'projectId': '0', 'revision': '1',
+        'sdkKey': key, 'environmentKey': 'production',
+        'anonymizeIP': True, 'botFiltering': False, 'sendFlagDecisions': True,
+        'attributes': [], 'audiences': [], 'typedAudiences': [], 'events': [], 'groups': [],
+        'experiments': [], 'variables': [], 'featureFlags': flags, 'rollouts': rollouts})
+
+
 def _support(handler, method):
     """MyIG's help panel: what a client writes is kept with their account and passed to the helpdesk by email
     (welcome.send_support).  The panel is the page IG's own chat loader falls back to when its provider cannot be
@@ -679,6 +714,24 @@ def _support(handler, method):
     return _send_json(handler, {'email': rec.get('email') or '',
                                 'messages': [{'author': a, 'body': b, 'at': t.strftime('%H:%M')}
                                              for a, b, t in store.support_thread(uid)]})
+
+
+def _helpdesk(handler):
+    """Every help request in one page, for whoever runs this demo.  The email route cannot be relied on -- igcom.site
+    has no MX records, so nothing can be delivered to helpdesk.en@igcom.site at all -- and a request that is written
+    but never read is the same as no help desk.  This reads straight from the database, so it works regardless.
+    Who may see it: the account whose email matches ADMIN_EMAIL.  With that unset, nobody can (403), because these
+    are other people's messages."""
+    admin = (os.environ.get('ADMIN_EMAIL') or '').strip().lower()
+    uid = _logged_in_uid()
+    me = ((auth.get_user(uid) or {}).get('email') or '').strip().lower() if uid else ''
+    if not admin or not me or me != admin:
+        return _send_json(handler, {'message': 'Not available.'}, status=403)
+    import store
+    rows = store.support_all()
+    out = [{'account': str(r[0]), 'email': r[1], 'name': r[2] or '', 'author': r[3], 'body': r[4],
+            'at': r[5].strftime('%Y-%m-%d %H:%M') if r[5] else ''} for r in rows]
+    return _send_json(handler, {'count': len(out), 'messages': out})
 
 
 def _encryption_key(handler):
@@ -1073,7 +1126,18 @@ def _contact_update(handler, method, path):
     neither was handled here: the call fell through to the generic reply, so the page looked like it had saved while
     nothing was kept and the next visit showed the old details again.  Changing the email address is deliberately not
     handled here -- that one needs a code first, and /myigfe/mirror-email-otp.js drives it (see _email_otp_request)."""
-    if method not in ('PUT', 'POST') or not re.search(r'(?:^|/)usermanagement/(?:v2/)?contactDetails/(?:telephone|address)/?$', path):
+    if method not in ('PUT', 'POST'):
+        return False
+    # Changing the email needs a one-time code (_email_otp_request).  Leaving this call unhandled was meant to fail
+    # closed, but unhandled means the recorded reply answers it -- a plain 200 -- so the screen showed the change as
+    # saved and asked for no code at all.  Refusing it here is what actually fails closed: the only way the address
+    # moves is through the confirmed flow, whatever the page does or does not run.
+    if re.search(r'(?:^|/)usermanagement/(?:v2/)?contactDetails/email(?:/|$)', path.split('?')[0]):
+        if _logged_in_uid() is None:
+            return _send_json(handler, {'message': 'You need to be logged in to do that.'}, status=401)
+        return _send_json(handler, {'message': 'Changing your email address needs a verification code. '
+                                               'Reload this page and try again.'}, status=403)
+    if not re.search(r'(?:^|/)usermanagement/(?:v2/)?contactDetails/(?:telephone|address)/?$', path.split('?')[0]):
         return False
     uid = _logged_in_uid()
     if uid is None:
@@ -1429,6 +1493,12 @@ def respond(handler, method):
         return _deposit_address(handler)
     if path == '/_mirror/deposit/assets' and method == 'GET':
         return _deposit_assets(handler)
+    if path.startswith('/_ext/cdn.optimizely.com/datafiles/') and method == 'GET':
+        return _flag_datafile(handler, path)
+    if path == '/_mirror/noop':
+        return _send_json(handler, {'ok': True})
+    if path == '/_mirror/helpdesk' and method == 'GET':
+        return _helpdesk(handler)
     if path == '/_mirror/support' and method in ('GET', 'POST'):
         return _support(handler, method)
     if path == '/_mirror/prices' and method in ('GET', 'POST'):

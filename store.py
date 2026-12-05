@@ -475,6 +475,26 @@ def crypto_credits(user_id, limit=20):
     return [(r[0], int(r[1]), r[2], float(r[3]), r[4]) for r in rows]
 
 
+def support_all(limit=200):
+    """every help request, newest first, with who sent it:
+    [(user_id, email, first, author, body, sent_at)].  For the helpdesk view."""
+    if not enabled() or _state['ok'] is False:
+        return []
+    if not _read['lock'].acquire(timeout=5.0):
+        return []
+    try:
+        rows = _reader().execute(
+            'select m.user_id, u.email, u.first_name, m.author, m.body, m.sent_at '
+            'from trading.support_messages m join trading.users u on u.id = m.user_id '
+            'order by m.id desc limit %s', (limit,)).fetchall()
+    except Exception:
+        _read['conn'] = None
+        return []
+    finally:
+        _read['lock'].release()
+    return [tuple(r) for r in rows]
+
+
 def email_otp_put(user_id, code_hash, new_email, ttl=600):
     """queue the one-time code just emailed to the account's current address, replacing any earlier pending one"""
     if not enabled():

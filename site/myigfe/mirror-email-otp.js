@@ -5,7 +5,10 @@
  * equivalent flow against this mirror's own endpoints instead; see mockapi._email_otp_request / _email_otp_confirm. */
 (function () {
   'use strict';
-  var TARGET = /\/usermanagement\/contactDetails\/email$/;
+  // The real app calls usermanagement/contactDetails/email?hasTastyAccount=<bool>, and usermanagement/v2/
+  // contactDetails/email when it would have used its MFA popup.  An expression anchored at 'email' matched neither,
+  // because of the query string, so this never ran and the save went straight through without a code.
+  var TARGET = /\/usermanagement\/(?:v2\/)?contactDetails\/email(?:[?#]|$)/;
   var realFetch = window.fetch;
   if (!realFetch) return;
 
