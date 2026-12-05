@@ -281,14 +281,17 @@ function relayerSample(id) {
 
 async function checkRpcs() {
   // Every url in each list, not just the first.  The scan fails over down the list, so a healthy primary in front
-  // of a dead fallback reads as healthy while deposits quietly go unseen -- which is exactly what happened.
+  // of a dead fallback reads as healthy while deposits quietly go unseen.
   const jobs = []
   for (const [id, cfg] of Object.entries(networks)) {
     const urls = cfg.rpc || []
-    if (!urls.length) { jobs.push(async () => `${id}: no endpoint set`); continue }
+    if (!urls.length) { jobs.push(async () => ({ chain: id, ok: false, line: `${id}: no endpoint set` })); continue }
     urls.forEach((u, i) => {
       const label = urls.length > 1 ? `${id}[${i}]` : id
-      jobs.push(async () => (await checkOne(id, u)).replace(new RegExp('^' + id + ':'), label + ':'))
+      jobs.push(async () => {
+        const line = (await checkOne(id, u)).replace(new RegExp('^' + id + ':'), label + ':')
+        return { chain: id, ok: /: ok\b/.test(line), line }
+      })
     })
   }
   // One at a time, with a breath between: run together they are a burst of sixteen requests, which a keyed
@@ -296,6 +299,14 @@ async function checkRpcs() {
   const out = []
   for (const job of jobs) { out.push(await job()); await pause(300) }
   return out
+}
+
+/** Chains with no working endpoint left.  One unwell endpoint behind a healthy one costs nothing: that is what a
+ *  fallback is for, and warning about it trains you to ignore the warning that matters. */
+function chainsDown(results) {
+  const byChain = new Map()
+  for (const r of results) byChain.set(r.chain, (byChain.get(r.chain) || false) || r.ok)
+  return [...byChain.entries()].filter(([, ok]) => !ok).map(([chain]) => chain)
 }
 
 // ---------------------------------------------------------------- talking to the mirror
@@ -362,7 +373,7 @@ async function watchError(e) {
   }
   const health = await checkRpcs()
   console.error('deposits are not being scanned. Endpoint status:')
-  for (const line of health) console.error('  ' + line)
+  for (const r of health) console.error('  ' + r.line)
   console.error('A rate-limited or log-less endpoint means a deposit can arrive and never be credited.')
   console.error('Set RPC_BASE / RPC_POLYGON / RPC_BSC / RPC_ARBITRUM to endpoints that allow eth_getLogs')
   console.error('(each takes a comma-separated list, tried in order).')
@@ -423,12 +434,14 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => console.log(`wallet listening on ${PORT}; mirror at ${MIRROR_URL}`))
 
 // after the watcher's first pass, not alongside it: two bursts at once is what produced the 429s
-setTimeout(() => checkRpcs().then((lines) => {
+// after the watcher's first pass, not alongside it: two bursts at once is what produced the 429s
+setTimeout(() => checkRpcs().then((results) => {
   console.log('RPC endpoints:')
-  for (const line of lines) console.log('  ' + line)
-  if (lines.some((l) => !/: ok\b/.test(l))) {
-    console.warn('Deposits are found by scanning logs on these endpoints. While one is unwell, deposits on that')
-    console.warn('chain can arrive and never be credited.')
+  for (const r of results) console.log('  ' + r.line)
+  const down = chainsDown(results)
+  if (down.length) {
+    console.warn(`No working endpoint left for: ${down.join(', ')}.`)
+    console.warn('Deposits there can arrive and never be credited. Add another endpoint, comma-separated.')
   }
 }), 8000)
 
