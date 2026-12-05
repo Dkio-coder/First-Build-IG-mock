@@ -64,15 +64,18 @@ TWELVE_MAP = {'CFDGOLD': 'XAU/USD', 'SUNGOLD': 'XAU/USD'}
 # platform's Commodities list had one market in it -- everything without a price is hidden from the lists.
 # The multiplier puts each one in the unit IG quotes it in; the recorded decimalPlacesFactor for each market agrees
 # with these (silver 1, platinum 1, palladium 2, copper 1, oil 1, gas 0).
+# Every one in plain dollars -- silver an ounce, copper a pound, oil a barrel, gas per MMBtu -- rather than the US
+# cents IG quotes some of them in.  That is a deliberate departure from IG's convention, chosen for legibility: a
+# price of 46.12 is read at a glance where 4612.3 is not.  It also means a point is a dollar on every one of these.
 YAHOO_MAP = {
-    'CFDSILVER': ('SI=F', 100.0),      # spot silver, quoted in US cents an ounce
-    'MT.D.PL':   ('PL=F', 1.0),        # platinum, in dollars
-    'MT.D.PA':   ('PA=F', 1.0),        # palladium, in dollars
-    'CC.D.HG':   ('HG=F', 100.0),      # high grade copper, in cents a pound
-    'CS.D.COPPER': ('HG=F', 100.0),
-    'CC.D.CL':   ('CL=F', 100.0),      # US crude, in cents a barrel
-    'CC.D.LCO':  ('BZ=F', 100.0),      # Brent crude
-    'CC.D.NG':   ('NG=F', 100.0),      # US natural gas
+    'CFDSILVER': ('SI=F', 1.0),        # silver, an ounce
+    'MT.D.PL':   ('PL=F', 1.0),        # platinum
+    'MT.D.PA':   ('PA=F', 1.0),        # palladium
+    'CC.D.HG':   ('HG=F', 1.0),        # high grade copper, a pound
+    'CS.D.COPPER': ('HG=F', 1.0),
+    'CC.D.CL':   ('CL=F', 1.0),        # US crude, a barrel
+    'CC.D.LCO':  ('BZ=F', 1.0),        # Brent crude
+    'CC.D.NG':   ('NG=F', 1.0),        # US natural gas
 }
 TWELVE_FX = {'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD', 'USDCHF', 'NZDUSD'}     # real-time majors; other pairs stay on the daily ECB rate
 

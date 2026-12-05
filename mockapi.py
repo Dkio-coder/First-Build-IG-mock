@@ -335,6 +335,42 @@ def _add_spot_gold(path, body):
     kept = [i for i in ins if not (isinstance(i, dict) and i.get('epic') == WEEKEND_GOLD_EPIC)]
     return dict(body, results=dict(body['results'], instruments=kept + [gold]))
 
+# How many decimal places each commodity needs now that they are priced in plain dollars rather than the US cents
+# IG quotes some of them in.  The recorded places were written for the cents form -- natural gas at none, copper and
+# silver at one -- which in dollars would round $3.58 to "4" and $5.6555 to "5.7".  These match what the price feed
+# itself formats to (pricesvc._decimals: two places at ten and above, four below).
+COMMODITY_DP = {'CS.D.CFDSILVER.BMU.IP': 2, 'MT.D.PL.FBMU2.IP': 2, 'MT.D.PA.FBMU1.IP': 2,
+                'CC.D.HG.BMU.IP': 4, 'CS.D.COPPER.BMU.IP': 4, 'CC.D.CL.BMU.IP': 2,
+                'CC.D.LCO.BMU.IP': 2, 'CC.D.NG.BMU.IP': 4}
+
+
+def _commodity_decimals(body):
+    """give those markets the decimal places their dollar prices need, wherever their instrument data is served"""
+    def fix(d):
+        if not isinstance(d, dict):
+            return d
+        dp = COMMODITY_DP.get(d.get('epic') or (d.get('instrumentData') or {}).get('epic') or '')
+        if dp is None:
+            return d
+        out = dict(d)
+        for key in ('marketSnapshotData', 'snapshot'):
+            if isinstance(out.get(key), dict):
+                out[key] = dict(out[key], decimalPlacesFactor=dp)
+        if 'decimalPlacesFactor' in out:
+            out['decimalPlacesFactor'] = dp
+        if isinstance(out.get('instrument'), dict):
+            out['instrument'] = dict(out['instrument'], decimalPlacesFactor=dp)
+        return out
+    if isinstance(body, dict):
+        ins = ((body.get('results') or {}).get('instruments'))
+        if isinstance(ins, list):
+            return dict(body, results=dict(body['results'], instruments=[fix(i) for i in ins]))
+        return fix(body)
+    if isinstance(body, list):
+        return [fix(i) for i in body]
+    return body
+
+
 def _basic_info(path, body):
     """MyIG asks this once at start-up and decides from hasActiveDemoAccounts whether this client has a practice account
     at all: false and its own "create a demo account" panel is what the Demo tab and the dashboard show instead (the real
@@ -1536,7 +1572,7 @@ def respond(handler, method):
                     uid = (auth.find_by_email(str(j.get('emailAddress') or j.get('email') or '')) or {}).get('id')
             if uid:
                 _save_contact_from_signup(uid, j)
-    data = json.dumps(_demo_hide(path, _add_spot_gold(path, _platform_accounts(path, _basic_info(path, _account_details(path, _neutralize_country_redirects(path, _session_overrides(path, _apply_defaults(body))))))))).encode()
+    data = json.dumps(_commodity_decimals(_demo_hide(path, _add_spot_gold(path, _platform_accounts(path, _basic_info(path, _account_details(path, _neutralize_country_redirects(path, _session_overrides(path, _apply_defaults(body)))))))))).encode()
     handler.send_response(status if status != 204 else 200)
     handler.send_header('Content-Type', 'application/json; charset=utf-8')
     handler.send_header('Cache-Control', 'no-store'); handler.send_header('Access-Control-Allow-Origin', '*')
