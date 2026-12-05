@@ -321,7 +321,10 @@ let failures = 0, lastReport = 0
 async function watchError(e) {
   const msg = (e && e.message) || String(e)
   failures++
-  console.error('watch:', msg)
+  // Worth stating what this costs.  The deposit scan walks the chains in one loop with no per-chain catch, so a
+  // single refusal ends the whole pass: chains after it are not scanned at all that round.  It is retried next
+  // interval, so a one-off is harmless, but a recurring one means deposits are not being watched for reliably.
+  console.error('watch:', msg, '-- this pass was abandoned, so chains after it went unscanned this round')
   if (failures < 3 || Date.now() - lastReport < 600000) return
   lastReport = Date.now(); failures = 0
   if (/429|rate limit/i.test(msg)) {
