@@ -69,10 +69,15 @@ const networks = {
   aptos: { rpc: (process.env.RPC_APTOS ?? 'https://api.mainnet.aptoslabs.com/v1').split(',') },
 }
 
-// A treasury is what sweeping needs; without one, that family simply never sweeps and deposits stay where they land.
-const treasury = {}
-if (process.env.TREASURY_EVM) treasury.evm = process.env.TREASURY_EVM
-if (process.env.TREASURY_APTOS) treasury.aptos = process.env.TREASURY_APTOS
+// Where swept deposits go.  These are public receiving addresses, not keys, and both were checked against the SDK's
+// own treasury validation, which enforces the EIP-55 checksum on the EVM one -- a single mistyped character is
+// refused rather than silently sending funds into nowhere.  Either can be replaced from the environment.
+const TREASURY_EVM = '0x55d3dDE6C7b9c7bEbF6Bb935885C1ff5c5ebAcB9'
+const TREASURY_APTOS = '0xdc7f3b71d1149e5f9c01fb67c512c72a9c507590da0abc0e4eb59d5189bc787c'
+const treasury = {
+  evm: process.env.TREASURY_EVM || TREASURY_EVM,
+  aptos: process.env.TREASURY_APTOS || TREASURY_APTOS,
+}
 const sweeperOptions = process.env.APTOS_API_KEY ? { aptos: { apiKey: process.env.APTOS_API_KEY } } : {}
 
 console.log('Starting wallet kit (checking the token registry against each chain)…')
@@ -184,6 +189,14 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://wallet')
     if (url.pathname === '/health') return send(res, 200, { ok: true, fingerprint: kit.fingerprint(), watching: userIds.length, uncovered: [...uncovered] })
     if (req.headers['x-wallet-token'] !== TOKEN) return send(res, 403, { message: 'no' })
+
+    // Which addresses pay the gas for sweeping, and whether they have any.  Sweeping cannot work until these hold
+    // native coin -- ETH on Base and Arbitrum, POL on Polygon, BNB on BNB Chain, APT on Aptos.  Read, not write.
+    if (url.pathname === '/relayers' && req.method === 'GET') {
+      let health = []
+      try { health = await kit.getRelayerHealth() } catch (e) { health = [{ error: e?.message ?? String(e) }] }
+      return send(res, 200, { addresses: kit.getRelayerAddresses(), treasury, sweeping: kit.getSweeping(), health })
+    }
 
     if (url.pathname === '/addresses' && req.method === 'GET') {
       const user = url.searchParams.get('user')
