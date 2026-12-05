@@ -70,7 +70,10 @@ Measured against exactly that query:
 | bsc | `bsc-rpc.publicnode.com` | works |
 | arbitrum | `arbitrum.gateway.tenderly.co`, then `arbitrum-one-rpc.publicnode.com` | publicnode refuses it; tenderly serves it |
 
-Note that a provider's free tier is not automatically better: Alchemy's caps `eth_getLogs` at a range of ten blocks.
+Infura, with a free key, was measured good on all four: it serves both the scan and the balance read at the
+finalized block, including Arbitrum at ~4,000 blocks back, and answers a 10,000-block scan in about a second. It is
+the only option tried that worked everywhere. Note that a provider's free tier is not automatically better:
+Alchemy's caps `eth_getLogs` at a range of ten blocks.
 
 ### Testing an endpoint before trusting it
 
@@ -84,7 +87,11 @@ endpoint that answers `eth_blockNumber` tells you nothing; plenty do and then re
 
 `DEPOSIT_LOOKBACK` defaults to 50 blocks so the cold-start scan fits inside the tightest of those caps. That is only
 a couple of minutes of history: a deposit that lands while this service is down is found only if the scan still
-reaches it on the way back up. With an endpoint that allows a wide scan, raise it.
+reaches it on the way back up, and this service restarts on every redeploy.
+
+**With endpoints that allow a wide scan, raise it.** On Infura, 4000 is comfortable -- about fifteen minutes on
+Arbitrum, which has the fastest blocks of the four, and longer on the rest. The scan is split into 2000-block
+requests, so a wider lookback costs a few more requests on startup and nothing afterwards.
 
 ## Sweeping
 
