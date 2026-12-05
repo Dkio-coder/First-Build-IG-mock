@@ -72,6 +72,16 @@ Measured against exactly that query:
 
 Note that a provider's free tier is not automatically better: Alchemy's caps `eth_getLogs` at a range of ten blocks.
 
+### Testing an endpoint before trusting it
+
+```bash
+node check-rpc.mjs arbitrum https://your-endpoint
+```
+
+It asks the two questions that matter -- a log scan ending at the finalized block, and a balance read at that same
+historical block -- and says whether the endpoint is good for deposits, good for sweeping too, or unusable. An
+endpoint that answers `eth_blockNumber` tells you nothing; plenty do and then refuse both of these.
+
 `DEPOSIT_LOOKBACK` defaults to 50 blocks so the cold-start scan fits inside the tightest of those caps. That is only
 a couple of minutes of history: a deposit that lands while this service is down is found only if the scan still
 reaches it on the way back up. With an endpoint that allows a wide scan, raise it.
