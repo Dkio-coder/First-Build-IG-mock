@@ -20,6 +20,7 @@ Set these in the service's environment (Railway: Variables):
 | `EXPECTED_FINGERPRINT` | optional; the service refuses to start if a different secret is loaded |
 | `APTOS_API_KEY` | optional; an Aptos Labs key for the Aptos RPC |
 | `TREASURY_EVM`, `TREASURY_APTOS` | optional; only to send sweeps somewhere other than the addresses built in. |
+| `SWEEPING` | `on` to sweep deposits to the treasuries. Off by default; see below. |
 | `PORT` | defaults to 8787 |
 
 On the mirror set `WALLET_URL` and the same `WALLET_TOKEN`. With either missing the mirror simply offers no crypto
@@ -76,6 +77,14 @@ a couple of minutes of history: a deposit that lands while this service is down 
 reaches it on the way back up. With an endpoint that allows a wide scan, raise it.
 
 ## Sweeping
+
+**It is off unless you set `SWEEPING=on`.** Sweeping reads every watched address's balance on every pass, on every
+chain -- by far the heaviest thing this service asks of an RPC endpoint -- and none of it can succeed until the
+relayers hold gas, because a sweep is a transaction somebody has to pay for. Leaving it on while they are empty
+produces a stream of `sweep.failed` and a great deal of pointless traffic.
+
+Deposits are credited either way: that is the deposit scan, not the sweep. With sweeping off, the money simply
+stays in each account's own address until you turn it on.
 
 Swept deposits go to the treasuries built into `server.mjs`. Sweeping also needs gas, which the relayers pay, and
 the relayer addresses come from the master secret -- so only this service can say what they are. **It prints them on

@@ -103,6 +103,9 @@ try {
       'polygon:POL': { enabled: false },
       'bsc:BNB': { enabled: false },
       'aptos:APT': { enabled: false },
+      // enabled in the registry by default, but not offered on the deposit page -- watching it only doubled the
+      // calls made to Arbitrum, which is the chain least able to take them
+      'arbitrum:USDC': { enabled: false },
     },
     allowBridged: true,
     // Credit when the deposit itself is final, not when it is later swept to a treasury.  Credit-on-sweep refuses
@@ -129,6 +132,17 @@ try {
 }
 delete process.env.DEX_WALLET_SECRET            // no longer needed in the environment
 console.log('Kit ready. Fingerprint:', kit.fingerprint())
+
+// Sweeping reads every watched address's balance on every pass, on every chain -- by far the heaviest thing this
+// service does to an RPC endpoint, and the source of the sweep.failed noise.  None of it can succeed until the
+// relayers hold gas, because a sweep is a transaction somebody has to pay for.  So it stays off until asked for:
+// deposits are still credited either way (that is the deposit scan, not the sweep), the money simply stays in the
+// per-account addresses until it is swept.  Turn it on with SWEEPING=on once the relayers are funded.
+const sweepingOn = (process.env.SWEEPING ?? 'off').toLowerCase() === 'on'
+if (!sweepingOn) {
+  try { kit.setSweeping('off') } catch (e) { console.warn('could not turn sweeping off:', e?.message ?? e) }
+  console.log('Sweeping is off (set SWEEPING=on once the relayers below hold gas). Deposits are still credited.')
+}
 if (!Object.keys(treasury).length) console.warn('No treasury set: deposits will not be swept.')
 if (!aptosIndexed) console.warn('Aptos indexer off: Aptos addresses will not be offered.')
 
